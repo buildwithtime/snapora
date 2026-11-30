@@ -150,6 +150,8 @@ describe('Queue State Machine Transitions', () => {
     });
     expect(retryFailed.jobs[0].status).toBe('queued');
     expect(retryFailed.jobs[0].retryCount).toBe(1);
+    expect(retryFailed.jobs[0].autoRetryCount).toBe(0);
+    expect(retryFailed.jobs[0].isAutoRetrying).toBe(false);
 
     // Retrying an in-flight fetching job must NOT reset it
     const retryFetching = queueReducer(mixedState, {
@@ -157,6 +159,111 @@ describe('Queue State Machine Transitions', () => {
       payload: { jobId: 'job_fetching' }
     });
     expect(retryFetching.jobs[1].status).toBe('fetching');
+  });
+
+  describe('Automatic 3-Retry State Machine', () => {
+    const failedState: QueueState = {
+      jobs: [
+        {
+          id: 'job_auto_1',
+          url: 'https://instagram.com/p/fail1/',
+          normalizedUrl: 'https://www.instagram.com/p/fail1/',
+          shortcode: 'fail1',
+          status: 'failed',
+          createdAt: 100,
+          retryCount: 0,
+          error: {
+            code: 'NETWORK_ERROR',
+            message: 'Connection interrupted'
+          }
+        }
+      ],
+      isPaused: false,
+      activeJobId: null
+    };
+
+    it('schedules automatic retry setting isAutoRetrying, autoRetryCount, and nextRetryAt', () => {
+      const scheduled = queueReducer(failedState, {
+        type: 'SCHEDULE_AUTO_RETRY',
+        payload: {
+          jobId: 'job_auto_1',
+          autoRetryCount: 1,
+          nextRetryAt: 5000
+        }
+      });
+
+      expect(scheduled.jobs[0].isAutoRetrying).toBe(true);
+      expect(scheduled.jobs[0].autoRetryCount).toBe(1);
+      expect(scheduled.jobs[0].nextRetryAt).toBe(5000);
+      expect(scheduled.jobs[0].status).toBe('failed'); // remains failed until timer fires
+    });
+
+    it('triggers AUTO_RETRY_JOB transitioning failed job to queued and incrementing retryCount', () => {
+      const scheduled = queueReducer(failedState, {
+        type: 'SCHEDULE_AUTO_RETRY',
+        payload: {
+          jobId: 'job_auto_1',
+          autoRetryCount: 1,
+          nextRetryAt: 5000
+        }
+      });
+
+      const autoRetried = queueReducer(scheduled, {
+        type: 'AUTO_RETRY_JOB',
+        payload: { jobId: 'job_auto_1' }
+      });
+
+      expect(autoRetried.jobs[0].status).toBe('queued');
+      expect(autoRetried.jobs[0].retryCount).toBe(1);
+      expect(autoRetried.jobs[0].autoRetryCount).toBe(1); // preserved to track auto-retry budget
+      expect(autoRetried.jobs[0].isAutoRetrying).toBe(false);
+      expect(autoRetried.jobs[0].error).toBeUndefined();
+    });
+
+    it('cancels auto retry when CANCEL_AUTO_RETRY is dispatched', () => {
+      const scheduled = queueReducer(failedState, {
+        type: 'SCHEDULE_AUTO_RETRY',
+        payload: {
+          jobId: 'job_auto_1',
+          autoRetryCount: 2,
+          nextRetryAt: 10000
+        }
+      });
+
+      const cancelled = queueReducer(scheduled, {
+        type: 'CANCEL_AUTO_RETRY',
+        payload: { jobId: 'job_auto_1' }
+      });
+
+      expect(cancelled.jobs[0].isAutoRetrying).toBe(false);
+      expect(cancelled.jobs[0].nextRetryAt).toBeUndefined();
+      expect(cancelled.jobs[0].status).toBe('failed');
+    });
+
+    it('manual RETRY_JOB resets autoRetryCount to 0 so fresh automatic retries are allowed', () => {
+      const thirdFailureState: QueueState = {
+        jobs: [
+          {
+            ...failedState.jobs[0],
+            autoRetryCount: 3,
+            retryCount: 3,
+            isAutoRetrying: false
+          }
+        ],
+        isPaused: false,
+        activeJobId: null
+      };
+
+      const manualRetried = queueReducer(thirdFailureState, {
+        type: 'RETRY_JOB',
+        payload: { jobId: 'job_auto_1' }
+      });
+
+      expect(manualRetried.jobs[0].status).toBe('queued');
+      expect(manualRetried.jobs[0].retryCount).toBe(4);
+      expect(manualRetried.jobs[0].autoRetryCount).toBe(0); // reset for fresh cycle
+      expect(manualRetried.jobs[0].isAutoRetrying).toBe(false);
+    });
   });
 
   it('handles REMOVE_JOB and clears activeJobId if matching', () => {
