@@ -146,6 +146,10 @@ export class PublicWebMediaProvider implements IMediaProvider {
 
       if (safeResponse.statusCode === 401 || safeResponse.statusCode === 403) {
         safeResponse.stream.destroy();
+        const embedResult = await this.fetchAndParseEmbed(shortcode, canonicalUrl, signal);
+        if (embedResult) {
+          return embedResult;
+        }
         return {
           ok: false,
           status: 'authentication_required',
@@ -182,9 +186,13 @@ export class PublicWebMediaProvider implements IMediaProvider {
       // Check if redirected to login page indicating private post or login wall
       const isLoginRedirect =
         safeResponse.finalUrl.includes('/accounts/login') ||
-        (html.includes('login_page') && !html.includes('xig_polaris_media'));
+        (html.includes('login_page') && !html.includes('xig_polaris_media') && !html.includes('shortcode_media'));
 
       if (isLoginRedirect) {
+        const embedResult = await this.fetchAndParseEmbed(shortcode, canonicalUrl, signal);
+        if (embedResult) {
+          return embedResult;
+        }
         return {
           ok: false,
           status: 'authentication_required',
@@ -197,13 +205,25 @@ export class PublicWebMediaProvider implements IMediaProvider {
         };
       }
 
+      const hasStructuredMedia =
+        html.includes('xig_polaris_media') ||
+        html.includes('xdt_api__v1__media__shortcode__web_info') ||
+        html.includes('shortcode_media') ||
+        html.includes('carousel_media') ||
+        /<meta\s+(?:property|name)="og:image"/i.test(html);
+
       const isLoginWall =
-        html.includes('/accounts/login/') ||
-        html.includes('Login • Instagram') ||
-        html.includes('"require_login":true') ||
-        html.includes('login-box');
+        !hasStructuredMedia &&
+        (html.includes('<title>Login • Instagram</title>') ||
+          html.includes('"require_login":true') ||
+          html.includes('CAAIGLoginHomepage') ||
+          html.includes('login-box'));
 
       if (isLoginWall) {
+        const embedResult = await this.fetchAndParseEmbed(shortcode, canonicalUrl, signal);
+        if (embedResult) {
+          return embedResult;
+        }
         return {
           ok: false,
           status: 'authentication_required',
@@ -217,7 +237,7 @@ export class PublicWebMediaProvider implements IMediaProvider {
       }
 
       // Parse media from HTML response
-      return this.parseHtmlResponse(html, shortcode, canonicalUrl);
+      return await this.parseHtmlResponse(html, shortcode, canonicalUrl, signal);
     } catch (err: any) {
       if (err.code === 'SSRF_BLOCKED') {
         return {
@@ -260,7 +280,12 @@ export class PublicWebMediaProvider implements IMediaProvider {
     }
   }
 
-  private parseHtmlResponse(html: string, shortcode: string, canonicalUrl: string): ResolveResult {
+  private async parseHtmlResponse(
+    html: string,
+    shortcode: string,
+    canonicalUrl: string,
+    signal?: AbortSignal
+  ): Promise<ResolveResult> {
     let mediaNode: any = null;
     let title: string | undefined = undefined;
     let author: string | undefined = undefined;
@@ -495,11 +520,17 @@ export class PublicWebMediaProvider implements IMediaProvider {
       };
     }
 
+    // If structured extraction and OpenGraph tags yielded nothing, attempt embed fallback
+    const embedResult = await this.fetchAndParseEmbed(shortcode, canonicalUrl, signal);
+    if (embedResult) {
+      return embedResult;
+    }
+
     const isClientShell =
-      html.includes('Polaris') ||
-      html.includes('requireLazy') ||
       html.includes('CAAIGLoginHomepage') ||
-      (html.includes('<title>Instagram</title>') && !html.includes('shortcode_media'));
+      html.includes('PolarisLogin') ||
+      html.includes('login_page') ||
+      html.includes('<title>Login • Instagram</title>');
 
     if (isClientShell) {
       return {
@@ -526,17 +557,149 @@ export class PublicWebMediaProvider implements IMediaProvider {
     };
   }
 
+  private async fetchAndParseEmbed(
+    shortcode: string,
+    canonicalUrl: string,
+    signal?: AbortSignal
+  ): Promise<ResolveResult | null> {
+    try {
+      const embedUrl = `https://www.instagram.com/p/${shortcode}/embed/captioned/`;
+      const safeResponse = await safeHttpsRequest(embedUrl, {
+        method: 'GET',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+          'Sec-Fetch-Dest': 'iframe',
+          'Sec-Fetch-Mode': 'navigate',
+          'Sec-Fetch-Site': 'same-origin'
+        },
+        timeoutMs: this.timeoutMs,
+        maxResponseSizeBytes: 5 * 1024 * 1024,
+        signal
+      });
+
+      if (safeResponse.statusCode !== 200) {
+        safeResponse.stream.destroy();
+        return null;
+      }
+
+      const chunks: Buffer[] = [];
+      for await (const chunk of safeResponse.stream) {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+      }
+      const html = Buffer.concat(chunks).toString('utf8');
+
+      return this.parseEmbedHtml(html, shortcode, canonicalUrl);
+    } catch {
+      return null;
+    }
+  }
+
+  private parseEmbedHtml(html: string, shortcode: string, canonicalUrl: string): ResolveResult | null {
+    // 1. Author
+    let author: string | undefined;
+    const authorMatch =
+      html.match(/class="UsernameText"[^>]*>([^<]+)<\/span>/i) ||
+      html.match(/alt="Instagram post shared by &#064;([^"]+)"/i) ||
+      html.match(/href="\/([^"/]+)\/\?utm_source=ig_embed/i);
+    if (authorMatch) {
+      author = this.decodeHtmlEntities(authorMatch[1].trim());
+    }
+
+    // 2. Caption
+    let title: string | undefined;
+    const capMatch = html.match(
+      /class="Caption">(?:<a class="CaptionUsername"[^>]*>[\s\S]*?<\/a>)?([\s\S]*?)(?:<div class="CaptionComments"|<\/div>\s*<\/div>)/i
+    );
+    if (capMatch) {
+      title = this.decodeHtmlEntities(
+        capMatch[1]
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+          .trim()
+      );
+    }
+
+    // 3. Image URL
+    const imgMatch =
+      html.match(/<img[^>]+class="EmbeddedMediaImage"[^>]+src="([^"]+)"/i) ||
+      html.match(/class="EmbeddedMediaImage"[^>]+src="([^"]+)"/i) ||
+      html.match(/<img[^>]+src="([^"]+)"[^>]+class="EmbeddedMediaImage"/i);
+
+    const rawImageUrl = imgMatch ? imgMatch[1] : undefined;
+    const imageUrl = rawImageUrl ? this.cleanUrl(this.decodeHtmlEntities(rawImageUrl)) : undefined;
+
+    if (!imageUrl) {
+      return null;
+    }
+
+    const isVideo = html.includes('videoContainer') || html.includes('PlayIcon') || html.includes('video_play');
+    const ext = 'jpg';
+
+    const singleItem: MediaItem = {
+      id: shortcode,
+      postId: shortcode,
+      type: isVideo ? 'video' : 'image',
+      url: imageUrl,
+      previewUrl: imageUrl,
+      thumbnailUrl: imageUrl,
+      filename: `${shortcode}.${ext}`,
+      provider: this.id,
+      downloadable: true,
+      resolutionStatus: 'media_download_available'
+    };
+
+    return {
+      ok: true,
+      status: 'media_download_available',
+      provider: this.id,
+      shortcode,
+      canonicalUrl,
+      title,
+      author,
+      preview: {
+        type: 'thumbnail',
+        thumbnailUrl: imageUrl,
+        authorName: author,
+        authorUrl: author ? `https://www.instagram.com/${author}/` : undefined,
+        title,
+        providerName: this.name
+      },
+      media: [singleItem],
+      downloadAvailable: true,
+      disclaimer: isVideo ? 'Resolved via Instagram embed; highest available video frame preview and thumbnail.' : undefined
+    };
+  }
+
   private findMediaNodeInObject(obj: any): any {
     if (!obj || typeof obj !== 'object') return null;
 
     if (obj.xig_polaris_media) {
-      return obj.xig_polaris_media.if_not_gated_logged_out || obj.xig_polaris_media;
+      const polaris = obj.xig_polaris_media;
+      if (polaris.if_not_gated_logged_out) {
+        return {
+          ...polaris,
+          ...polaris.if_not_gated_logged_out
+        };
+      }
+      return polaris;
+    }
+    if (obj.xdt_api__v1__media__shortcode__web_info?.items?.[0]) {
+      return obj.xdt_api__v1__media__shortcode__web_info.items[0];
     }
     if (obj.carousel_media || obj.video_versions || (obj.image_versions2 && obj.code)) {
       return obj;
     }
     if (obj.shortcode_media) {
       return obj.shortcode_media;
+    }
+    if (obj.graphql?.shortcode_media) {
+      return obj.graphql.shortcode_media;
+    }
+    if (obj.media_type && (obj.image_versions2 || obj.video_versions || obj.carousel_media)) {
+      return obj;
     }
 
     for (const v of Object.values(obj)) {
@@ -677,12 +840,18 @@ export class PublicWebMediaProvider implements IMediaProvider {
       const html = Buffer.concat(chunks).toString('utf-8');
 
       // Check for login wall before attempting HTML extraction
+      const hasProfileData =
+        html.includes('edge_owner_to_timeline_media') ||
+        html.includes('ProfilePage') ||
+        html.includes('"biography":');
+
       const isLoginWall =
-        safeResponse.finalUrl.includes('/accounts/login') ||
-        html.includes('/accounts/login/') ||
-        html.includes('Login • Instagram') ||
-        html.includes('"require_login":true') ||
-        html.includes('login-box');
+        !hasProfileData &&
+        (safeResponse.finalUrl.includes('/accounts/login') ||
+          html.includes('<title>Login • Instagram</title>') ||
+          html.includes('"require_login":true') ||
+          html.includes('CAAIGLoginHomepage') ||
+          html.includes('login-box'));
 
       if (isLoginWall) {
         return {
