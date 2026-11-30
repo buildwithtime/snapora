@@ -488,5 +488,231 @@ describe('PublicWebMediaProvider Suite', () => {
         expect(res.error.code).toBe('CONTENT_UNAVAILABLE');
       }
     });
+
+    it('successfully discovers profile even when desktop navigation bar contains login link', async () => {
+      const profileHtmlWithNav = `<!DOCTYPE html><html><head><title>Photographer (@photo_pro) • Instagram</title></head><body>
+        <a href="/accounts/login/?next=%2Fphoto_pro%2F&amp;source=desktop_nav">Log In</a>
+        <script type="application/json">
+        {
+          "entry_data": {
+            "ProfilePage": [{
+              "graphql": {
+                "user": {
+                  "username": "photo_pro",
+                  "full_name": "Pro Photographer",
+                  "biography": "Landscape photographer.",
+                  "profile_pic_url": "https://cdn.example.com/photo_avatar.jpg",
+                  "is_private": false,
+                  "edge_owner_to_timeline_media": {
+                    "count": 1,
+                    "page_info": { "has_next_page": false },
+                    "edges": [{
+                      "node": {
+                        "id": "999888",
+                        "shortcode": "PhotoPro123",
+                        "is_video": false,
+                        "display_url": "https://scontent.cdninstagram.com/v/pro.jpg?oh=1",
+                        "thumbnail_src": "https://scontent.cdninstagram.com/v/pro_thumb.jpg?oh=1",
+                        "edge_media_to_caption": { "edges": [{ "node": { "text": "Photo caption" } }] }
+                      }
+                    }]
+                  }
+                }
+              }
+            }]
+          }
+        }
+        </script>
+      </body></html>`;
+
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockResolvedValue({
+        statusCode: 200,
+        headers: { 'content-type': 'text/html' },
+        stream: Readable.from([profileHtmlWithNav]) as any,
+        finalUrl: 'https://www.instagram.com/photo_pro/'
+      });
+
+      const res = await provider.discoverProfile('photo_pro');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.profile.username).toBe('photo_pro');
+        expect(res.items).toHaveLength(1);
+        expect(res.items[0].shortcode).toBe('PhotoPro123');
+      }
+    });
+  });
+
+  describe('Unauthenticated Web Resilience & Embed Fallback', () => {
+    it('resolves modern Polaris logged-out payload containing if_not_gated_logged_out and desktop nav login link', async () => {
+      const polarisLoggedOutJson = JSON.stringify({
+        require: [
+          [
+            'ScheduledServerJS',
+            'handle',
+            null,
+            [
+              {
+                __bbox: {
+                  require: [
+                    [
+                      'PolarisLoggedOutDesktopWWWPostRoot',
+                      'init',
+                      [],
+                      {
+                        xig_polaris_media: {
+                          __typename: 'XIGPolarisCarouselMedia',
+                          pk: '4017665725120943281',
+                          code: 'DfBnbDEGJSx',
+                          if_not_gated_logged_out: {
+                            __typename: 'XIGPolarisCarouselMedia',
+                            user: { pk: '49327720799', username: 'shreya.1147' },
+                            media_type: 8,
+                            caption: { text: 'Beach vacation mood' },
+                            original_width: 1080,
+                            original_height: 1350,
+                            carousel_media: [
+                              {
+                                id: 'slide_1',
+                                media_type: 1,
+                                original_width: 1080,
+                                original_height: 1350,
+                                image_versions2: {
+                                  candidates: [
+                                    { width: 1080, height: 1350, url: 'https://instagram.fdel3-3.fna.fbcdn.net/v/slide1.jpg?oh=1&oe=2' }
+                                  ]
+                                }
+                              },
+                              {
+                                id: 'slide_2',
+                                media_type: 1,
+                                original_width: 1080,
+                                original_height: 1350,
+                                image_versions2: {
+                                  candidates: [
+                                    { width: 1080, height: 1350, url: 'https://instagram.fdel3-3.fna.fbcdn.net/v/slide2.jpg?oh=1&oe=2' }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  ]
+                }
+              }
+            ]
+          ]
+        ]
+      });
+
+      const htmlWithNav = `<!DOCTYPE html><html><head><title>Instagram</title>
+        <script type="application/json" data-sjs>${polarisLoggedOutJson}</script>
+      </head><body>
+        <div class="nav"><a href="/accounts/login/?next=%2Fp%2FDfBnbDEGJSx%2F&amp;source=desktop_nav">Log In</a></div>
+      </body></html>`;
+
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockResolvedValue({
+        statusCode: 200,
+        headers: { 'content-type': 'text/html' },
+        stream: Readable.from([htmlWithNav]) as any,
+        finalUrl: 'https://www.instagram.com/p/DfBnbDEGJSx/'
+      });
+
+      const res = await provider.resolve('https://www.instagram.com/p/DfBnbDEGJSx/', 'DfBnbDEGJSx');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.author).toBe('shreya.1147');
+        expect(res.title).toBe('Beach vacation mood');
+        expect(res.downloadAvailable).toBe(true);
+        expect(res.carouselItems).toHaveLength(2);
+        expect(res.carouselItems![0].url).toBe('https://instagram.fdel3-3.fna.fbcdn.net/v/slide1.jpg?oh=1&oe=2');
+        expect(res.carouselItems![1].url).toBe('https://instagram.fdel3-3.fna.fbcdn.net/v/slide2.jpg?oh=1&oe=2');
+      }
+    });
+
+    it('resolves via embed fallback when permalink redirects to login', async () => {
+      const embedHtml = `<!DOCTYPE html><html><body>
+        <span class="UsernameText">travel_creator</span>
+        <div class="Caption"><a class="CaptionUsername">travel_creator</a><br /><br />Sunset at the bay<div class="CaptionComments">View all 10 comments</div></div>
+        <img class="EmbeddedMediaImage" src="https://instagram.fdel3-3.fna.fbcdn.net/v/bay_sunset.jpg?oh=1&amp;oe=2" alt="Instagram post" />
+      </body></html>`;
+
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockImplementation(async (url: string) => {
+        if (url.includes('/embed/captioned/')) {
+          return {
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            stream: Readable.from([embedHtml]) as any,
+            finalUrl: url
+          };
+        }
+        return {
+          statusCode: 200,
+          headers: { 'content-type': 'text/html' },
+          stream: Readable.from(['<html><body>login_page</body></html>']) as any,
+          finalUrl: 'https://www.instagram.com/accounts/login/?next=/p/gated_post/'
+        };
+      });
+
+      const res = await provider.resolve('https://www.instagram.com/p/gated_post/', 'gated_post');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.author).toBe('travel_creator');
+        expect(res.title).toBe('Sunset at the bay');
+        expect(res.downloadAvailable).toBe(true);
+        expect(res.media).toHaveLength(1);
+        expect(res.media![0].url).toBe('https://instagram.fdel3-3.fna.fbcdn.net/v/bay_sunset.jpg?oh=1&oe=2');
+        expect(res.status).toBe('media_download_available');
+      }
+    });
+
+    it('resolves via embed fallback when permalink returns HTTP 403', async () => {
+      const embedHtml = `<!DOCTYPE html><html><body>
+        <span class="UsernameText">wildlife_photographer</span>
+        <div class="Caption">Lion in the savannah</div>
+        <img class="EmbeddedMediaImage" src="https://scontent.cdninstagram.com/v/lion.jpg?oh=1&amp;oe=2" alt="Post" />
+      </body></html>`;
+
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockImplementation(async (url: string) => {
+        if (url.includes('/embed/captioned/')) {
+          return {
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            stream: Readable.from([embedHtml]) as any,
+            finalUrl: url
+          };
+        }
+        return {
+          statusCode: 403,
+          headers: {},
+          stream: Readable.from([]) as any,
+          finalUrl: url
+        };
+      });
+
+      const res = await provider.resolve('https://www.instagram.com/p/forbidden_post/', 'forbidden_post');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.author).toBe('wildlife_photographer');
+        expect(res.media![0].url).toBe('https://scontent.cdninstagram.com/v/lion.jpg?oh=1&oe=2');
+      }
+    });
+
+    it('returns LOGIN_WALL_ENCOUNTERED when both permalink and embed are login walls', async () => {
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockResolvedValue({
+        statusCode: 200,
+        headers: { 'content-type': 'text/html' },
+        stream: Readable.from(['<!DOCTYPE html><html><head><title>Login • Instagram</title></head><body><div class="login-box">Log In</div></body></html>']) as any,
+        finalUrl: 'https://www.instagram.com/p/strictly_private/'
+      });
+
+      const res = await provider.resolve('https://www.instagram.com/p/strictly_private/', 'strictly_private');
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe('LOGIN_WALL_ENCOUNTERED');
+        expect(res.status).toBe('authentication_required');
+      }
+    });
   });
 });
