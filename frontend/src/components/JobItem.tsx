@@ -229,25 +229,46 @@ export const JobItem: React.FC<JobItemProps> = ({ job }) => {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
           {job.status === 'failed' && (
-            <button
-              type="button"
-              onClick={() => retryJob(job.id)}
-              disabled={isCoolingDown}
-              className="btn btn-secondary btn-sm"
-              style={{
-                fontSize: '0.75rem',
-                padding: '0.3rem 0.65rem',
-                opacity: isCoolingDown ? 0.6 : 1,
-                cursor: isCoolingDown ? 'not-allowed' : 'pointer'
-              }}
-              title={
-                isCoolingDown
-                  ? `Cooldown active (${state.upstreamCooldownRemaining}s remaining). Retry will be available shortly.`
-                  : 'Retry this job'
-              }
-            >
-              {isCoolingDown ? `⏳ Wait (${state.upstreamCooldownRemaining}s)` : '🔄 Retry'}
-            </button>
+            <>
+              {job.isAutoRetrying && (
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    padding: '0.2rem 0.5rem',
+                    borderRadius: '4px',
+                    background: 'rgba(56, 189, 248, 0.12)',
+                    color: '#38bdf8',
+                    border: '1px solid rgba(56, 189, 248, 0.3)',
+                    fontWeight: 500,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem'
+                  }}
+                  title={`Attempt ${job.autoRetryCount || 1} of 3`}
+                >
+                  <span style={{ display: 'inline-block' }}>🔄</span> Auto-retrying ({job.autoRetryCount || 1}/3)...
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => retryJob(job.id)}
+                disabled={isCoolingDown}
+                className="btn btn-secondary btn-sm"
+                style={{
+                  fontSize: '0.75rem',
+                  padding: '0.3rem 0.65rem',
+                  opacity: isCoolingDown ? 0.6 : 1,
+                  cursor: isCoolingDown ? 'not-allowed' : 'pointer'
+                }}
+                title={
+                  isCoolingDown
+                    ? `Cooldown active (${state.upstreamCooldownRemaining}s remaining). Retry will be available shortly.`
+                    : 'Retry this job manually'
+                }
+              >
+                {isCoolingDown ? `⏳ Wait (${state.upstreamCooldownRemaining}s)` : '🔄 Retry'}
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -454,6 +475,15 @@ export const JobItem: React.FC<JobItemProps> = ({ job }) => {
                 {job.error.message}
               </span>
             )}
+            {job.isAutoRetrying ? (
+              <p style={{ margin: '0.35rem 0 0', fontSize: '0.76rem', color: '#38bdf8', fontWeight: 500 }}>
+                🔄 System will automatically retry without user intervention (attempt {job.autoRetryCount || 1} of 3). You can also click &quot;Retry&quot; to try again immediately.
+              </p>
+            ) : job.autoRetryCount && job.autoRetryCount >= 3 ? (
+              <p style={{ margin: '0.35rem 0 0', fontSize: '0.76rem', color: '#94a3b8', fontStyle: 'italic' }}>
+                Automatic retries exhausted (3 attempts). Click &quot;Retry&quot; to try again manually.
+              </p>
+            ) : null}
           </div>
         );
       })()}

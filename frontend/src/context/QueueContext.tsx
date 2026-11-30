@@ -131,7 +131,10 @@ export function queueReducer(state: QueueState, action: QueueAction): QueueState
                 downloadAvailable: action.payload.downloadAvailable ?? true,
                 disclaimer: action.payload.disclaimer,
                 preview: action.payload.preview,
-                error: undefined
+                error: undefined,
+                isAutoRetrying: false,
+                autoRetryCount: 0,
+                nextRetryAt: undefined
               }
             : job
         )
@@ -246,7 +249,59 @@ export function queueReducer(state: QueueState, action: QueueAction): QueueState
                 ...job,
                 status: 'queued',
                 error: undefined,
+                isAutoRetrying: false,
+                autoRetryCount: 0,
+                nextRetryAt: undefined,
                 retryCount: job.retryCount + 1
+              }
+            : job
+        )
+      };
+
+    case 'SCHEDULE_AUTO_RETRY':
+      return {
+        ...state,
+        jobs: state.jobs.map((job) =>
+          job.id === action.payload.jobId
+            ? {
+                ...job,
+                isAutoRetrying: true,
+                autoRetryCount: action.payload.autoRetryCount,
+                nextRetryAt: action.payload.nextRetryAt
+              }
+            : job
+        )
+      };
+
+    case 'AUTO_RETRY_JOB':
+      if (state.upstreamCooldownRemaining && state.upstreamCooldownRemaining > 0) {
+        return state;
+      }
+      return {
+        ...state,
+        jobs: state.jobs.map((job) =>
+          job.id === action.payload.jobId && job.status === 'failed'
+            ? {
+                ...job,
+                status: 'queued',
+                error: undefined,
+                isAutoRetrying: false,
+                nextRetryAt: undefined,
+                retryCount: job.retryCount + 1
+              }
+            : job
+        )
+      };
+
+    case 'CANCEL_AUTO_RETRY':
+      return {
+        ...state,
+        jobs: state.jobs.map((job) =>
+          job.id === action.payload.jobId
+            ? {
+                ...job,
+                isAutoRetrying: false,
+                nextRetryAt: undefined
               }
             : job
         )
@@ -451,6 +506,54 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const processingRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const lastRequestTimeRef = useRef<number>(0);
+  const autoRetryTimersRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
+  const MAX_AUTO_RETRIES = 3;
+
+  const scheduleAutoRetry = (job: QueueJob, isRateLimited?: boolean, retrySec?: number) => {
+    const currentRetries = job.autoRetryCount || 0;
+    if (currentRetries < MAX_AUTO_RETRIES) {
+      const nextAttempt = currentRetries + 1;
+      const delayMs = isRateLimited
+        ? (retrySec || 60) * 1000
+        : Math.min(1000 * Math.pow(2, currentRetries), 6000);
+
+      const nextRetryAt = Date.now() + delayMs;
+
+      // Clear any existing timer for this job
+      const existing = autoRetryTimersRef.current.get(job.id);
+      if (existing) {
+        clearTimeout(existing);
+      }
+
+      dispatch({
+        type: 'SCHEDULE_AUTO_RETRY',
+        payload: {
+          jobId: job.id,
+          autoRetryCount: nextAttempt,
+          nextRetryAt
+        }
+      });
+
+      const timer = setTimeout(() => {
+        autoRetryTimersRef.current.delete(job.id);
+        dispatch({
+          type: 'AUTO_RETRY_JOB',
+          payload: { jobId: job.id }
+        });
+      }, delayMs);
+
+      autoRetryTimersRef.current.set(job.id, timer);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      for (const timer of autoRetryTimersRef.current.values()) {
+        clearTimeout(timer);
+      }
+      autoRetryTimersRef.current.clear();
+    };
+  }, []);
 
   const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
@@ -551,6 +654,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 resolutionStatus: mockResult.status || 'preview_unavailable'
               }
             });
+            scheduleAutoRetry(nextJob, false);
           }
           return;
         }
@@ -621,6 +725,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               }
             });
           }
+          scheduleAutoRetry(nextJob, isRateLimited, retrySec);
           return;
         }
 
@@ -688,6 +793,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               }
             });
           }
+          scheduleAutoRetry(nextJob, isRateLimited, retrySec);
         }
       } catch (err: unknown) {
         if ((err instanceof DOMException && err.name === 'AbortError') || (err as { name?: string })?.name === 'AbortError') {
@@ -705,6 +811,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             resolutionStatus: 'provider_error'
           }
         });
+        scheduleAutoRetry(nextJob, false);
       } finally {
         lastRequestTimeRef.current = Date.now();
         processingRef.current = false;
@@ -753,6 +860,11 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const resumeQueue = () => dispatch({ type: 'RESUME_QUEUE' });
 
   const retryJob = (jobId: string) => {
+    const timer = autoRetryTimersRef.current.get(jobId);
+    if (timer) {
+      clearTimeout(timer);
+      autoRetryTimersRef.current.delete(jobId);
+    }
     const job = state.jobs.find((j) => j.id === jobId);
     if (job && job.status === 'failed') {
       dispatch({ type: 'RETRY_JOB', payload: { jobId } });
@@ -760,6 +872,11 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const removeJob = (jobId: string) => {
+    const timer = autoRetryTimersRef.current.get(jobId);
+    if (timer) {
+      clearTimeout(timer);
+      autoRetryTimersRef.current.delete(jobId);
+    }
     if (state.activeJobId === jobId && abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -767,7 +884,18 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const clearCompleted = () => dispatch({ type: 'CLEAR_COMPLETED' });
-  const clearFailed = () => dispatch({ type: 'CLEAR_FAILED' });
+  const clearFailed = () => {
+    state.jobs
+      .filter((j) => j.status === 'failed')
+      .forEach((j) => {
+        const timer = autoRetryTimersRef.current.get(j.id);
+        if (timer) {
+          clearTimeout(timer);
+          autoRetryTimersRef.current.delete(j.id);
+        }
+      });
+    dispatch({ type: 'CLEAR_FAILED' });
+  };
 
   const triggerDownload = (media: MediaItem) => {
     const link = document.createElement('a');
@@ -910,6 +1038,18 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (retryAfter > 0) {
             await new Promise((r) => setTimeout(r, Math.min(retryAfter, 60) * 1000));
           }
+        }
+
+        // Automatic retry for transient 5xx or rate limits during download stream (up to 3 total attempts)
+        let downloadRetries = 0;
+        while (!response.ok && (response.status >= 500 || response.status === 429) && downloadRetries < 2) {
+          downloadRetries++;
+          const retryAfter = parseInt(response.headers.get('retry-after') || '1', 10);
+          const waitMs = response.status === 429
+            ? Math.min(retryAfter, 10) * 1000
+            : 500 * Math.pow(2, downloadRetries);
+          await new Promise((r) => setTimeout(r, waitMs));
+          response = await fetch(downloadUrl);
         }
 
         if (!response.ok) {

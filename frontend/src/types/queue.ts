@@ -167,6 +167,9 @@ export interface QueueJob {
     rateLimitSource?: 'upstream' | 'snapora';
   };
   retryCount: number;
+  autoRetryCount?: number;
+  isAutoRetrying?: boolean;
+  nextRetryAt?: number;
 }
 
 export type DownloadMode = 'individual' | 'zip';
@@ -232,6 +235,9 @@ export type QueueAction =
   | { type: 'TICK_COOLDOWN' }
   | { type: 'CLEAR_COOLDOWN' }
   | { type: 'RETRY_JOB'; payload: { jobId: string } }
+  | { type: 'SCHEDULE_AUTO_RETRY'; payload: { jobId: string; autoRetryCount: number; nextRetryAt: number } }
+  | { type: 'AUTO_RETRY_JOB'; payload: { jobId: string } }
+  | { type: 'CANCEL_AUTO_RETRY'; payload: { jobId: string } }
   | { type: 'REMOVE_JOB'; payload: { jobId: string } }
   | { type: 'CLEAR_COMPLETED' }
   | { type: 'CLEAR_FAILED' }
