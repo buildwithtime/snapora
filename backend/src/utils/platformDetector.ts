@@ -670,6 +670,217 @@ export class PinterestPlatformDetector implements IPlatformDetector {
 
 export const pinterestPlatformDetector = new PinterestPlatformDetector();
 
+export const EXACT_ALLOWED_TIKTOK_HOSTS = new Set([
+  'tiktok.com',
+  'www.tiktok.com',
+  'm.tiktok.com',
+  'vm.tiktok.com',
+  'vt.tiktok.com'
+]);
+
+export const TIKTOK_VIDEO_ID_REGEX = /^\d{15,22}$/;
+export const TIKTOK_SHORTCODE_REGEX = /^[a-zA-Z0-9_-]{3,24}$/;
+
+export function isAllowedTikTokHost(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/\.+$/, '');
+  return EXACT_ALLOWED_TIKTOK_HOSTS.has(clean);
+}
+
+export function isTikTokCdnDownloadHost(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/\.+$/, '');
+  return (
+    /^[a-zA-Z0-9.-]+\.tiktokcdn\.com$/.test(clean) ||
+    /^[a-zA-Z0-9.-]+\.tiktokcdn-us\.com$/.test(clean) ||
+    /^[a-zA-Z0-9.-]+\.byteoversea\.com$/.test(clean) ||
+    /^[a-zA-Z0-9.-]+\.muscdn\.com$/.test(clean)
+  );
+}
+
+export class TikTokPlatformDetector implements IPlatformDetector {
+  readonly platformId: PlatformId = 'tiktok';
+  readonly name = 'TikTok';
+  readonly supportedHostnames: ReadonlyArray<string> = Array.from(EXACT_ALLOWED_TIKTOK_HOSTS);
+
+  private readonly allowedDownloadRules: Array<string | RegExp> = [
+    /^[a-zA-Z0-9.-]+\.tiktokcdn\.com$/,
+    /^[a-zA-Z0-9.-]+\.tiktokcdn-us\.com$/,
+    /^[a-zA-Z0-9.-]+\.byteoversea\.com$/,
+    /^[a-zA-Z0-9.-]+\.muscdn\.com$/
+  ];
+
+  matches(url: URL): boolean {
+    return isAllowedTikTokHost(url.hostname);
+  }
+
+  detect(rawUrl: string, parsedUrl: URL): PlatformDetectResult {
+    if (parsedUrl.protocol !== 'https:') {
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        error: 'Only HTTPS TikTok URLs are permitted'
+      };
+    }
+
+    if (parsedUrl.username || parsedUrl.password) {
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        error: 'Embedded authentication credentials are not permitted'
+      };
+    }
+
+    if (parsedUrl.port && parsedUrl.port !== '443') {
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        error: 'Non-standard ports are prohibited'
+      };
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase().replace(/\.+$/, '');
+    const cleanPath = parsedUrl.pathname.replace(/\/+$/, '') || '/';
+
+    // 1. Shortlinks: vm.tiktok.com/{code}, vt.tiktok.com/{code}, tiktok.com/t/{code}
+    if (hostname === 'vm.tiktok.com' || hostname === 'vt.tiktok.com') {
+      const code = cleanPath.replace(/^\/+/, '');
+      if (!code || !TIKTOK_SHORTCODE_REGEX.test(code)) {
+        return {
+          matched: true,
+          platformId: 'tiktok',
+          error: `Invalid TikTok shortlink shortcode '${code}'`
+        };
+      }
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        info: {
+          platformId: 'tiktok',
+          contentType: 'video',
+          canonicalUrl: `https://${hostname}/${code}`,
+          originalUrl: rawUrl,
+          shortcode: code,
+          contentId: code
+        }
+      };
+    }
+
+    const tMatch = cleanPath.match(/^\/t\/([a-zA-Z0-9_-]+)$/);
+    if (tMatch) {
+      const code = tMatch[1];
+      if (!TIKTOK_SHORTCODE_REGEX.test(code)) {
+        return {
+          matched: true,
+          platformId: 'tiktok',
+          error: `Invalid TikTok shortlink shortcode '${code}'`
+        };
+      }
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        info: {
+          platformId: 'tiktok',
+          contentType: 'video',
+          canonicalUrl: `https://www.tiktok.com/t/${code}`,
+          originalUrl: rawUrl,
+          shortcode: code,
+          contentId: code
+        }
+      };
+    }
+
+    // 2. Canonical video URLs: /@{username}/video/{id}, /video/{id}, /embed/v2/{id}, /player/v1/{id}
+    const userVideoMatch = cleanPath.match(/^\/@([a-zA-Z0-9._-]+)\/video\/(\d+)$/);
+    if (userVideoMatch) {
+      const username = userVideoMatch[1];
+      const videoId = userVideoMatch[2];
+      if (!TIKTOK_VIDEO_ID_REGEX.test(videoId)) {
+        return {
+          matched: true,
+          platformId: 'tiktok',
+          error: `Invalid TikTok video ID '${videoId}'. Expected a 15-22 digit numeric ID.`
+        };
+      }
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        info: {
+          platformId: 'tiktok',
+          contentType: 'video',
+          canonicalUrl: `https://www.tiktok.com/@${username}/video/${videoId}`,
+          originalUrl: rawUrl,
+          shortcode: videoId,
+          contentId: videoId,
+          username
+        }
+      };
+    }
+
+    const genericVideoMatch = cleanPath.match(/^\/(?:video|embed\/v2|player\/v1)\/(\d+)$/);
+    if (genericVideoMatch) {
+      const videoId = genericVideoMatch[1];
+      if (!TIKTOK_VIDEO_ID_REGEX.test(videoId)) {
+        return {
+          matched: true,
+          platformId: 'tiktok',
+          error: `Invalid TikTok video ID '${videoId}'. Expected a 15-22 digit numeric ID.`
+        };
+      }
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        info: {
+          platformId: 'tiktok',
+          contentType: 'video',
+          canonicalUrl: `https://www.tiktok.com/video/${videoId}`,
+          originalUrl: rawUrl,
+          shortcode: videoId,
+          contentId: videoId
+        }
+      };
+    }
+
+    // 3. Reject unsupported feeds / profiles / tags / music
+    if (
+      cleanPath.startsWith('/search') ||
+      cleanPath.startsWith('/explore') ||
+      cleanPath.startsWith('/foryou') ||
+      cleanPath.startsWith('/following') ||
+      cleanPath.startsWith('/tag/') ||
+      cleanPath.startsWith('/music/')
+    ) {
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        error: 'TikTok feeds, tags, and search pages are not supported. Please provide a direct video URL.'
+      };
+    }
+
+    if (/^\/@[a-zA-Z0-9._-]+$/.test(cleanPath)) {
+      return {
+        matched: true,
+        platformId: 'tiktok',
+        error: 'TikTok creator profiles are not supported directly. Please provide a direct TikTok video URL.'
+      };
+    }
+
+    return {
+      matched: true,
+      platformId: 'tiktok',
+      error: 'Unrecognized TikTok URL format. Expected /@username/video/{id}, vm.tiktok.com/{code}, or /t/{code}.'
+    };
+  }
+
+  isAllowedDownloadHost(hostname: string): boolean {
+    return isTikTokCdnDownloadHost(hostname);
+  }
+
+  getAllowedDownloadHosts(): Array<string | RegExp> {
+    return [...this.allowedDownloadRules];
+  }
+}
+
+export const tiktokPlatformDetector = new TikTokPlatformDetector();
+
 export class UniversalPlatformRegistry {
   private detectors: Map<PlatformId, IPlatformDetector> = new Map();
 
@@ -677,6 +888,7 @@ export class UniversalPlatformRegistry {
     this.registerDetector(new InstagramPlatformDetector());
     this.registerDetector(new YouTubePlatformDetector());
     this.registerDetector(new PinterestPlatformDetector());
+    this.registerDetector(new TikTokPlatformDetector());
   }
 
   registerDetector(detector: IPlatformDetector): void {

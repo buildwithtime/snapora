@@ -45,6 +45,10 @@ jobs:
       - name: Production Build
         run: npm run build
 
+      - name: Verify Production Build Artifacts
+        run: |
+          node -e "const fs=require('fs'); ['frontend/dist/index.html','frontend/dist/manifest.webmanifest','backend/dist/server.js'].forEach(p=>{if(!fs.existsSync(p)) throw new Error('Missing artifact: '+p);}); JSON.parse(fs.readFileSync('frontend/dist/manifest.webmanifest','utf8')); console.log('Build artifacts verified.');"
+
       - name: Check PR whitespace & diff integrity
         if: github.event_name == 'pull_request'
         run: git diff --check ${{ github.event.pull_request.base.sha }} HEAD

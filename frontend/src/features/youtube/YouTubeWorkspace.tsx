@@ -17,11 +17,13 @@ import { YouTubeHistory } from './components/YouTubeHistory.js';
 
 export interface YouTubeWorkspaceProps {
   initialUrl?: string;
-  onSwitchWorkspace?: (tab: 'instagram' | 'pinterest', url?: string) => void;
+  autoResolveInitialUrl?: boolean;
+  onSwitchWorkspace?: (tab: 'instagram' | 'pinterest' | 'tiktok', url?: string) => void;
 }
 
 export const YouTubeWorkspace: React.FC<YouTubeWorkspaceProps> = ({
   initialUrl,
+  autoResolveInitialUrl = false,
   onSwitchWorkspace
 }) => {
   const [status, setStatus] = useState<YouTubeResolutionStatus>('idle');
@@ -36,6 +38,7 @@ export const YouTubeWorkspace: React.FC<YouTubeWorkspaceProps> = ({
   } | null>(null);
   const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const lastAutoResolvedRef = useRef<string | null>(null);
 
   // Load history on mount
   useEffect(() => {
@@ -96,6 +99,18 @@ export const YouTubeWorkspace: React.FC<YouTubeWorkspaceProps> = ({
       );
     }
   }, []);
+
+  useEffect(() => {
+    if (
+      autoResolveInitialUrl &&
+      initialUrl &&
+      initialUrl.trim() &&
+      lastAutoResolvedRef.current !== initialUrl.trim()
+    ) {
+      lastAutoResolvedRef.current = initialUrl.trim();
+      void handleResolve(initialUrl.trim());
+    }
+  }, [autoResolveInitialUrl, initialUrl, handleResolve]);
 
   const handleResolveBatch = useCallback(async (urls: string[]) => {
     if (urls.length === 0) return;

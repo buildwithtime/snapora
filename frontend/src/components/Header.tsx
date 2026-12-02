@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useQueue } from '../context/QueueContext.js';
 
 export interface HeaderProps {
-  onSelectWorkspace?: (tab: 'instagram' | 'youtube' | 'pinterest') => void;
+  onSelectWorkspace?: (tab: 'instagram' | 'youtube' | 'pinterest' | 'tiktok') => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ onSelectWorkspace }) => {
@@ -265,6 +265,28 @@ export const Header: React.FC<HeaderProps> = ({ onSelectWorkspace }) => {
             <div style={{ fontWeight: 700, fontSize: '0.86rem', marginBottom: '0.2rem' }}>📌 Pinterest</div>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               Public Pins &amp; pin.it shortlinks, verified thumbnails, standalone embeds, notes/tags &amp; batch discovery.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectWorkspace?.('tiktok');
+              setShowSupportedServices(false);
+            }}
+            style={{
+              textAlign: 'left',
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '0.75rem 0.9rem',
+              cursor: onSelectWorkspace ? 'pointer' : 'default',
+              color: 'var(--text-main)'
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: '0.86rem', marginBottom: '0.2rem' }}>🎵 TikTok</div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              Public videos &amp; vm/vt shortlinks, official sandboxed player embed, cover thumbnail &amp; JSON export.
             </div>
           </button>
         </div>

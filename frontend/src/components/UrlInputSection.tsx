@@ -6,13 +6,17 @@ import { parseInstagramUrl } from '../utils/urlValidator.js';
 import { universalPlatformRegistry } from '../utils/platformDetector.js';
 
 export interface UrlInputSectionProps {
-  onSwitchToYouTube?: (url?: string) => void;
-  onSwitchToPinterest?: (url?: string) => void;
+  onSwitchToYouTube?: (url?: string, autoResolve?: boolean) => void;
+  onSwitchToPinterest?: (url?: string, autoResolve?: boolean) => void;
+  onSwitchToTikTok?: (url?: string, autoResolve?: boolean) => void;
 }
+
+const AUTO_ROUTE_STORAGE_KEY = 'snapora_auto_route';
 
 export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
   onSwitchToYouTube,
-  onSwitchToPinterest
+  onSwitchToPinterest,
+  onSwitchToTikTok
 }) => {
   const { addUrls, userAccessToken, setUserAccessToken, state } = useQueue();
   const { loadProfile, state: profileGalleryState } = useProfileGallery();
@@ -25,6 +29,27 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
   const [recentList, setRecentList] = useState<RecentDownloadItem[]>([]);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'warn' | 'error' } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [autoRouteEnabled, setAutoRouteEnabled] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(AUTO_ROUTE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleAutoRoute = () => {
+    setAutoRouteEnabled((prev) => {
+      const next = !prev;
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(AUTO_ROUTE_STORAGE_KEY, String(next));
+        }
+      } catch {
+        // Ignore storage write errors
+      }
+      return next;
+    });
+  };
 
   // Extract candidate profile username from input if present
   const candidateProfileUsername = React.useMemo(() => {
@@ -35,38 +60,48 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
       .filter((line) => line.length > 0);
     for (const line of lines) {
       const parsed = parseInstagramUrl(line);
-      if (parsed.valid && parsed.mediaType === 'profile' && parsed.username) {
+      if (parsed.valid && (!parsed.platform || parsed.platform === 'instagram') && parsed.mediaType === 'profile' && parsed.username) {
         return parsed.username.toLowerCase();
       }
     }
     return null;
   }, [inputText]);
 
-  // Detect if user pasted YouTube or Pinterest links into the Instagram queue input
-  const { detectedYouTubeUrl, detectedPinterestUrl } = React.useMemo(() => {
+  // Detect if user pasted YouTube, Pinterest, or TikTok links into the Instagram queue input
+  const { detectedYouTubeUrl, detectedPinterestUrl, detectedTikTokUrl } = React.useMemo(() => {
     if (!inputText.trim()) {
-      return { detectedYouTubeUrl: null as string | null, detectedPinterestUrl: null as string | null };
+      return {
+        detectedYouTubeUrl: null as string | null,
+        detectedPinterestUrl: null as string | null,
+        detectedTikTokUrl: null as string | null
+      };
     }
     const lines = inputText.split(/(?:\r?\n|,|\s)+/).map((l) => l.trim()).filter(Boolean);
-    let ytUrl: string | null = null;
-    let pinUrl: string | null = null;
+    const ytLines: string[] = [];
+    const pinLines: string[] = [];
+    const ttLines: string[] = [];
 
     for (const l of lines) {
-      if (!ytUrl && (l.includes('youtube.com') || l.includes('youtu.be'))) {
-        ytUrl = l;
-      } else if (!pinUrl) {
-        const res = universalPlatformRegistry.detectPlatform(l);
-        if (res.platformId === 'pinterest' || l.includes('pinterest.') || l.includes('pin.it/')) {
-          pinUrl = l;
-        }
+      const res = universalPlatformRegistry.detectPlatform(l);
+      if (res.platformId === 'youtube' || l.includes('youtube.com') || l.includes('youtu.be')) {
+        ytLines.push(l);
+      } else if (res.platformId === 'pinterest' || l.includes('pinterest.') || l.includes('pin.it/')) {
+        pinLines.push(l);
+      } else if (res.platformId === 'tiktok' || l.includes('tiktok.com')) {
+        ttLines.push(l);
       }
     }
 
-    return { detectedYouTubeUrl: ytUrl, detectedPinterestUrl: pinUrl };
+    return {
+      detectedYouTubeUrl: ytLines.length > 0 ? ytLines.join('\n') : null,
+      detectedPinterestUrl: pinLines.length > 0 ? pinLines.join('\n') : null,
+      detectedTikTokUrl: ttLines.length > 0 ? ttLines.join('\n') : null
+    };
   }, [inputText]);
 
   const hasYouTubeLink = Boolean(detectedYouTubeUrl);
   const hasPinterestLink = Boolean(detectedPinterestUrl);
+  const hasTikTokLink = Boolean(detectedTikTokUrl);
 
   const handlePasteFromClipboard = async () => {
     try {
@@ -155,10 +190,35 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
 
       for (const line of lines) {
         const parsed = parseInstagramUrl(line);
-        if (parsed.valid && parsed.mediaType === 'profile') {
+        const detectedPlatformId = parsed.platform || universalPlatformRegistry.detectPlatform(line).platformId;
+        if (
+          autoRouteEnabled &&
+          (detectedPlatformId === 'youtube' || detectedPlatformId === 'pinterest' || detectedPlatformId === 'tiktok')
+        ) {
+          continue;
+        }
+        if (parsed.valid && (!parsed.platform || parsed.platform === 'instagram') && parsed.mediaType === 'profile') {
           profileLines.push(line);
         } else {
           mediaLines.push(line);
+        }
+      }
+
+      if (autoRouteEnabled && profileLines.length === 0 && mediaLines.length === 0) {
+        if (detectedYouTubeUrl && onSwitchToYouTube) {
+          setInputText('');
+          onSwitchToYouTube(detectedYouTubeUrl, true);
+          return;
+        }
+        if (detectedPinterestUrl && onSwitchToPinterest) {
+          setInputText('');
+          onSwitchToPinterest(detectedPinterestUrl, true);
+          return;
+        }
+        if (detectedTikTokUrl && onSwitchToTikTok) {
+          setInputText('');
+          onSwitchToTikTok(detectedTikTokUrl, true);
+          return;
         }
       }
 
@@ -451,6 +511,31 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
                 <span>📋</span>
                 <span>Paste</span>
               </button>
+
+              <button
+                type="button"
+                onClick={toggleAutoRoute}
+                data-testid="auto-route-toggle"
+                aria-pressed={autoRouteEnabled}
+                style={{
+                  background: autoRouteEnabled ? 'rgba(6, 182, 212, 0.14)' : 'var(--surface-subtle)',
+                  border: `1px solid ${autoRouteEnabled ? 'rgba(6, 182, 212, 0.45)' : 'var(--border-subtle)'}`,
+                  padding: '0.2rem 0.55rem',
+                  color: autoRouteEnabled ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                  fontSize: '0.74rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  fontWeight: 600,
+                  borderRadius: '5px',
+                  transition: 'var(--transition)'
+                }}
+                title="Automatically switch and resolve YouTube, Pinterest, or TikTok links on submit"
+              >
+                <span>⚡</span>
+                <span>Auto-Route: {autoRouteEnabled ? 'ON' : 'OFF'}</span>
+              </button>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
@@ -491,14 +576,25 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
           >
             <span>📺 Detected YouTube URL. Would you like to open it in the YouTube Workspace?</span>
             {onSwitchToYouTube && (
-              <button
-                type="button"
-                onClick={() => onSwitchToYouTube(detectedYouTubeUrl || undefined)}
-                className="btn btn-secondary"
-                style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem', borderColor: '#f87171', color: '#f87171' }}
-              >
-                Switch to YouTube Workspace ↗
-              </button>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => onSwitchToYouTube(detectedYouTubeUrl || undefined, true)}
+                  className="btn btn-primary"
+                  style={{ fontSize: '0.76rem', padding: '0.25rem 0.65rem' }}
+                  data-testid="instant-route-youtube"
+                >
+                  ⚡ Open &amp; Resolve Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchToYouTube(detectedYouTubeUrl || undefined)}
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem', borderColor: '#f87171', color: '#f87171' }}
+                >
+                  Switch to YouTube Workspace ↗
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -522,14 +618,67 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
           >
             <span>📌 Detected Pinterest URL. Would you like to open it in the Pinterest Workspace?</span>
             {onSwitchToPinterest && (
-              <button
-                type="button"
-                onClick={() => onSwitchToPinterest(detectedPinterestUrl || undefined)}
-                className="btn btn-secondary"
-                style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem', borderColor: '#fb7185', color: '#fb7185' }}
-              >
-                Switch to Pinterest Workspace ↗
-              </button>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => onSwitchToPinterest(detectedPinterestUrl || undefined, true)}
+                  className="btn btn-primary"
+                  style={{ fontSize: '0.76rem', padding: '0.25rem 0.65rem' }}
+                  data-testid="instant-route-pinterest"
+                >
+                  ⚡ Open &amp; Resolve Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchToPinterest(detectedPinterestUrl || undefined)}
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem', borderColor: '#fb7185', color: '#fb7185' }}
+                >
+                  Switch to Pinterest Workspace ↗
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {hasTikTokLink && (
+          <div
+            style={{
+              padding: '0.65rem 0.9rem',
+              borderRadius: 'var(--radius-sm)',
+              background: 'rgba(6, 182, 212, 0.08)',
+              border: '1px solid rgba(6, 182, 212, 0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+              fontSize: '0.82rem',
+              color: 'var(--text-main)',
+              marginBottom: '1rem',
+              flexWrap: 'wrap'
+            }}
+          >
+            <span>🎵 Detected TikTok URL. Would you like to open it in the TikTok Workspace?</span>
+            {onSwitchToTikTok && (
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => onSwitchToTikTok(detectedTikTokUrl || undefined, true)}
+                  className="btn btn-primary"
+                  style={{ fontSize: '0.76rem', padding: '0.25rem 0.65rem' }}
+                  data-testid="instant-route-tiktok"
+                >
+                  ⚡ Open &amp; Resolve Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchToTikTok(detectedTikTokUrl || undefined)}
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem', borderColor: 'var(--accent-cyan)', color: 'var(--accent-cyan)' }}
+                >
+                  Switch to TikTok Workspace ↗
+                </button>
+              </div>
             )}
           </div>
         )}

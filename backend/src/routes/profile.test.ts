@@ -311,4 +311,50 @@ describe('POST /api/profile/discover', () => {
     expect(typeof capturedSignal?.addEventListener).toBe('function');
     await localApp.close();
   });
+
+  it('does not prematurely abort async discoverProfile over a real TCP HTTP POST connection', async () => {
+    let signalWasAborted = false;
+    const delayedProvider = {
+      id: 'delayed_http_test',
+      name: 'DelayedHttpProvider',
+      getCapabilities: () => ({
+        supportsPreview: true,
+        supportsMetadata: true,
+        supportsOriginalDownload: true,
+        supportsCarousel: true,
+        requiresAuthentication: false,
+        requiresConfiguration: false,
+        supportsProfileDiscovery: true
+      }),
+      canResolve: () => true,
+      resolve: async () => ({ ok: false } as any),
+      canDiscoverProfile: () => true,
+      discoverProfile: async (_url: string, options?: any) => {
+        await new Promise((r) => setTimeout(r, 40));
+        signalWasAborted = Boolean(options?.signal?.aborted);
+        return {
+          ok: true,
+          provider: 'DelayedHttpProvider',
+          profile: { username: 'nasa', isPrivate: false },
+          items: [],
+          pagination: { hasMore: false }
+        };
+      }
+    };
+
+    const localApp = await buildServer({ provider: delayedProvider as any, enableRateLimit: false });
+    const address = await localApp.listen({ port: 0, host: '127.0.0.1' });
+
+    const res = await fetch(`${address}/api/profile/discover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://www.instagram.com/nasa/' })
+    });
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ok).toBe(true);
+    expect(signalWasAborted).toBe(false);
+    await localApp.close();
+  });
 });

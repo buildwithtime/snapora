@@ -8,7 +8,7 @@ interface PinterestUrlInputProps {
   isLoading: boolean;
   activeCanonicalUrl?: string;
   initialUrl?: string;
-  onSwitchWorkspace?: (tab: 'instagram' | 'youtube', url?: string) => void;
+  onSwitchWorkspace?: (tab: 'instagram' | 'youtube' | 'tiktok', url?: string) => void;
 }
 
 export const PinterestUrlInput: React.FC<PinterestUrlInputProps> = ({
@@ -26,7 +26,7 @@ export const PinterestUrlInput: React.FC<PinterestUrlInputProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [detectedFormat, setDetectedFormat] = useState<string | null>(null);
   const [crossPlatformTarget, setCrossPlatformTarget] = useState<{
-    tab: 'instagram' | 'youtube';
+    tab: 'instagram' | 'youtube' | 'tiktok';
     url: string;
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -52,7 +52,11 @@ export const PinterestUrlInput: React.FC<PinterestUrlInputProps> = ({
     try {
       const detectResult = universalPlatformRegistry.detectPlatform(trimmed);
 
-      if (detectResult.platformId === 'instagram' || detectResult.platformId === 'youtube') {
+      if (
+        detectResult.platformId === 'instagram' ||
+        detectResult.platformId === 'youtube' ||
+        detectResult.platformId === 'tiktok'
+      ) {
         setCrossPlatformTarget({ tab: detectResult.platformId, url: trimmed });
       } else {
         setCrossPlatformTarget(null);
@@ -288,13 +292,12 @@ export const PinterestUrlInput: React.FC<PinterestUrlInputProps> = ({
                   padding: '0.8rem 1rem',
                   borderRadius: 'var(--radius-sm)',
                   background: 'var(--bg-input)',
-                  border: `1px solid ${
-                    validationError
-                      ? 'var(--status-failed)'
-                      : detectedFormat
+                  border: `1px solid ${validationError
+                    ? 'var(--status-failed)'
+                    : detectedFormat
                       ? 'var(--status-ready)'
                       : 'var(--border-subtle)'
-                  }`,
+                    }`,
                   color: 'var(--text-main)',
                   fontSize: '0.95rem',
                   outline: 'none',
@@ -421,14 +424,26 @@ export const PinterestUrlInput: React.FC<PinterestUrlInputProps> = ({
             }}
           >
             <span>
-              Detected {crossPlatformTarget.tab === 'youtube' ? 'YouTube' : 'Instagram'} URL. Open in its workspace?
+              Detected{' '}
+              {crossPlatformTarget.tab === 'youtube'
+                ? 'YouTube'
+                : crossPlatformTarget.tab === 'tiktok'
+                  ? 'TikTok'
+                  : 'Instagram'}{' '}
+              URL. Open in its workspace?
             </span>
             <button
               type="button"
               onClick={() => onSwitchWorkspace(crossPlatformTarget.tab, crossPlatformTarget.url)}
               className="btn btn-secondary btn-sm"
             >
-              Switch to {crossPlatformTarget.tab === 'youtube' ? 'YouTube' : 'Instagram'} ↗
+              Switch to{' '}
+              {crossPlatformTarget.tab === 'youtube'
+                ? 'YouTube'
+                : crossPlatformTarget.tab === 'tiktok'
+                  ? 'TikTok'
+                  : 'Instagram'}{' '}
+              ↗
             </button>
           </div>
         )}

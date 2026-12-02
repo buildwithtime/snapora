@@ -20,11 +20,13 @@ import { PinterestHistory } from './components/PinterestHistory.js';
 
 export interface PinterestWorkspaceProps {
   initialUrl?: string;
-  onSwitchWorkspace?: (tab: 'instagram' | 'youtube', url?: string) => void;
+  autoResolveInitialUrl?: boolean;
+  onSwitchWorkspace?: (tab: 'instagram' | 'youtube' | 'tiktok', url?: string) => void;
 }
 
 export const PinterestWorkspace: React.FC<PinterestWorkspaceProps> = ({
   initialUrl,
+  autoResolveInitialUrl = false,
   onSwitchWorkspace
 }) => {
   const [status, setStatus] = useState<PinterestResolutionStatus>('idle');
@@ -37,6 +39,7 @@ export const PinterestWorkspace: React.FC<PinterestWorkspaceProps> = ({
   } | null>(null);
   const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const lastAutoResolvedRef = useRef<string | null>(null);
 
   useEffect(() => {
     const records = loadPinterestRecords();
@@ -92,6 +95,18 @@ export const PinterestWorkspace: React.FC<PinterestWorkspaceProps> = ({
       );
     }
   }, []);
+
+  useEffect(() => {
+    if (
+      autoResolveInitialUrl &&
+      initialUrl &&
+      initialUrl.trim() &&
+      lastAutoResolvedRef.current !== initialUrl.trim()
+    ) {
+      lastAutoResolvedRef.current = initialUrl.trim();
+      void handleResolve(initialUrl.trim());
+    }
+  }, [autoResolveInitialUrl, initialUrl, handleResolve]);
 
   const handleResolveBatch = useCallback(async (urls: string[]) => {
     if (urls.length === 0) return;

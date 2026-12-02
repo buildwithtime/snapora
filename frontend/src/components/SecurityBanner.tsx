@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 
 export interface SecurityBannerProps {
-  activeTab?: 'instagram' | 'youtube' | 'pinterest';
+  activeTab?: 'instagram' | 'youtube' | 'pinterest' | 'tiktok';
 }
 
 export const SecurityBanner: React.FC<SecurityBannerProps> = ({ activeTab = 'instagram' }) => {
@@ -13,6 +13,8 @@ export const SecurityBanner: React.FC<SecurityBannerProps> = ({ activeTab = 'ins
       ? 'Privacy-first YouTube metadata & thumbnail workspace'
       : activeTab === 'pinterest'
       ? 'Privacy-first public Pinterest pin & thumbnail workspace'
+      : activeTab === 'tiktok'
+      ? 'Privacy-first public TikTok oEmbed & player workspace'
       : 'Privacy-first queue for accessible public Instagram media';
 
   return (
