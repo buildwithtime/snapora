@@ -39,9 +39,10 @@ export async function resolveYouTubeVideo(
   url: string,
   options?: { signal?: AbortSignal; apiBaseUrl?: string }
 ): Promise<ResolveYouTubeResult> {
-  const baseUrl = options?.apiBaseUrl !== undefined
+  const baseUrl = (options?.apiBaseUrl !== undefined
     ? options.apiBaseUrl
-    : (import.meta.env.VITE_API_URL || '');
+    : (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '')
+  ).replace(/\/+$/, '');
 
   try {
     const response = await fetch(`${baseUrl}/api/resolve`, {

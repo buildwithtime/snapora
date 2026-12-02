@@ -15,11 +15,26 @@ import { YouTubeMetadataCard } from './components/YouTubeMetadataCard.js';
 import { YouTubeThumbnailGallery } from './components/YouTubeThumbnailGallery.js';
 import { YouTubeHistory } from './components/YouTubeHistory.js';
 
-export const YouTubeWorkspace: React.FC = () => {
+export interface YouTubeWorkspaceProps {
+  initialUrl?: string;
+  onSwitchWorkspace?: (tab: 'instagram' | 'pinterest', url?: string) => void;
+}
+
+export const YouTubeWorkspace: React.FC<YouTubeWorkspaceProps> = ({
+  initialUrl,
+  onSwitchWorkspace
+}) => {
   const [status, setStatus] = useState<YouTubeResolutionStatus>('idle');
   const [activeRecord, setActiveRecord] = useState<YouTubeWorkspaceRecord | null>(null);
   const [error, setError] = useState<YouTubeResolutionError | null>(null);
   const [history, setHistory] = useState<YouTubeWorkspaceRecord[]>([]);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    succeeded: number;
+    failed: number;
+  } | null>(null);
+  const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Load history on mount
@@ -56,6 +71,8 @@ export const YouTubeWorkspace: React.FC = () => {
 
     setStatus('resolving');
     setError(null);
+    setBatchProgress(null);
+    setBatchNotice(null);
 
     const result = await resolveYouTubeVideo(url, { signal: controller.signal });
 
@@ -75,6 +92,77 @@ export const YouTubeWorkspace: React.FC = () => {
         result.error || {
           code: 'RESOLUTION_FAILED',
           message: 'Unable to resolve video metadata from YouTube.'
+        }
+      );
+    }
+  }, []);
+
+  const handleResolveBatch = useCallback(async (urls: string[]) => {
+    if (urls.length === 0) return;
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    setStatus('resolving');
+    setError(null);
+    setBatchNotice(null);
+
+    let succeeded = 0;
+    let failed = 0;
+    let lastSaved: YouTubeWorkspaceRecord | null = null;
+    let lastError: YouTubeResolutionError | null = null;
+
+    for (let i = 0; i < urls.length; i++) {
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      setBatchProgress({
+        current: i + 1,
+        total: urls.length,
+        succeeded,
+        failed
+      });
+
+      const result = await resolveYouTubeVideo(urls[i], { signal: controller.signal });
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      if (result.ok && result.data) {
+        succeeded++;
+        lastSaved = saveYouTubeRecord(result.data);
+        setActiveRecord(lastSaved);
+        setHistory(loadYouTubeRecords());
+      } else {
+        failed++;
+        lastError = result.error || {
+          code: 'RESOLUTION_FAILED',
+          message: 'Unable to resolve video metadata from YouTube.'
+        };
+      }
+    }
+
+    setBatchProgress(null);
+
+    if (succeeded > 0) {
+      setStatus('resolved');
+      setBatchNotice(
+        failed > 0
+          ? `Batch complete: resolved ${succeeded} video${succeeded === 1 ? '' : 's'} (${failed} failed). All resolved videos are saved in Workspace History.`
+          : `Batch complete: resolved ${succeeded} YouTube video${succeeded === 1 ? '' : 's'}. Switch between them in Workspace History below.`
+      );
+    } else {
+      setStatus('failed');
+      setError(
+        lastError || {
+          code: 'RESOLUTION_FAILED',
+          message: 'Unable to resolve the submitted YouTube URLs.'
         }
       );
     }
@@ -193,9 +281,9 @@ export const YouTubeWorkspace: React.FC = () => {
               fontSize: '0.75rem',
               padding: '0.25rem 0.6rem',
               borderRadius: '20px',
-              background: 'rgba(239, 68, 68, 0.12)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: '#f87171',
+              background: 'rgba(244, 63, 94, 0.12)',
+              border: '1px solid rgba(244, 63, 94, 0.3)',
+              color: 'var(--status-failed)',
               fontWeight: 600
             }}
           >
@@ -220,10 +308,42 @@ export const YouTubeWorkspace: React.FC = () => {
       {/* URL Input Form */}
       <YouTubeUrlInput
         onResolve={handleResolve}
+        onResolveBatch={handleResolveBatch}
         onCancel={handleCancel}
         isLoading={status === 'resolving'}
         activeCanonicalUrl={activeRecord?.canonicalUrl}
+        initialUrl={initialUrl}
+        onSwitchWorkspace={onSwitchWorkspace}
       />
+
+      {/* Batch Summary Banner */}
+      {batchNotice && (
+        <div
+          className="glass-panel"
+          data-testid="youtube-batch-notice"
+          style={{
+            padding: '0.85rem 1.25rem',
+            marginBottom: '1.5rem',
+            borderRadius: 'var(--radius-sm)',
+            borderLeft: '4px solid var(--status-ready)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+            fontSize: '0.85rem'
+          }}
+        >
+          <span>✓ {batchNotice}</span>
+          <button
+            type="button"
+            onClick={() => setBatchNotice(null)}
+            className="btn btn-secondary btn-sm"
+            style={{ fontSize: '0.74rem', padding: '0.2rem 0.5rem' }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Loading Skeleton */}
       {status === 'resolving' && (
@@ -250,7 +370,9 @@ export const YouTubeWorkspace: React.FC = () => {
             }}
           />
           <h3 style={{ fontSize: '1.05rem', color: 'var(--text-main)', marginBottom: '0.3rem' }}>
-            Resolving Video Metadata...
+            {batchProgress
+              ? `Resolving Video ${batchProgress.current} of ${batchProgress.total}...`
+              : 'Resolving Video Metadata...'}
           </h3>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
             Retrieving video details and thumbnail variants via privacy-safe endpoints
@@ -320,6 +442,7 @@ export const YouTubeWorkspace: React.FC = () => {
           <YouTubeThumbnailGallery
             thumbnails={activeRecord.data.thumbnails}
             title={activeRecord.data.title}
+            videoId={activeRecord.data.videoId}
           />
         </>
       )}

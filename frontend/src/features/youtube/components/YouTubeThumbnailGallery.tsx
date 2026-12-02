@@ -4,6 +4,7 @@ import { YouTubeThumbnailItem } from '../types.js';
 interface YouTubeThumbnailGalleryProps {
   thumbnails: YouTubeThumbnailItem[];
   title?: string;
+  videoId?: string;
 }
 
 const APPROVED_THUMBNAIL_HOSTS = new Set([
@@ -22,10 +23,17 @@ function isApprovedThumbnailUrl(urlStr: string): boolean {
 
 export const YouTubeThumbnailGallery: React.FC<YouTubeThumbnailGalleryProps> = ({
   thumbnails = [],
-  title
+  title,
+  videoId
 }) => {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
+  const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+  const buildDownloadHref = (url: string, resKey: string) => {
+    const filename = `youtube_${videoId || 'video'}_${resKey}.jpg`;
+    return `${apiBaseUrl}/api/download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(filename)}&expectedType=image`;
+  };
 
   const handleImageError = (resKey: string) => {
     setFailedImages((prev) => ({ ...prev, [resKey]: true }));
@@ -243,19 +251,34 @@ export const YouTubeThumbnailGallery: React.FC<YouTubeThumbnailGalleryProps> = (
                   {thumb.width && thumb.height ? `${thumb.width} × ${thumb.height}` : resKey}
                 </div>
                 {!isFailed && (
-                  <a
-                    href={thumb.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      color: 'var(--accent-cyan)',
-                      textDecoration: 'none',
-                      fontWeight: 600,
-                      fontSize: '0.76rem'
-                    }}
-                  >
-                    View Original ↗
-                  </a>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <a
+                      href={thumb.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        color: 'var(--accent-cyan)',
+                        textDecoration: 'none',
+                        fontWeight: 600,
+                        fontSize: '0.76rem'
+                      }}
+                    >
+                      View Original ↗
+                    </a>
+                    <a
+                      href={buildDownloadHref(thumb.url, resKey)}
+                      download={`youtube_${videoId || 'video'}_${resKey}.jpg`}
+                      className="btn btn-secondary btn-sm"
+                      style={{
+                        fontSize: '0.72rem',
+                        padding: '0.2rem 0.55rem',
+                        textDecoration: 'none'
+                      }}
+                      data-testid={`download-thumb-${resKey}`}
+                    >
+                      ⬇️ Download
+                    </a>
+                  </div>
                 )}
               </div>
             </div>

@@ -18,6 +18,29 @@ export const YouTubeHistory: React.FC<YouTubeHistoryProps> = ({
   onClearAll,
   activeRecordId
 }) => {
+  const handleExportAllJson = () => {
+    const payload = records.map((r) => ({
+      videoId: r.videoId,
+      canonicalUrl: r.canonicalUrl,
+      title: r.data.title,
+      author: r.data.author,
+      duration: r.data.durationFormatted,
+      thumbnails: r.data.thumbnails,
+      notes: r.notes,
+      tags: r.tags,
+      collections: r.collections
+    }));
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `snapora-youtube-history-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   if (records.length === 0) {
     return (
       <div
@@ -63,13 +86,22 @@ export const YouTubeHistory: React.FC<YouTubeHistoryProps> = ({
               fontSize: '0.75rem',
               padding: '0.2rem 0.5rem',
               borderRadius: '12px',
-              background: 'rgba(255, 255, 255, 0.05)',
+              background: 'var(--surface-subtle)',
               border: '1px solid var(--border-subtle)',
               color: 'var(--text-secondary)'
             }}
           >
             {records.length} {records.length === 1 ? 'Item' : 'Items'}
           </span>
+          <button
+            type="button"
+            onClick={handleExportAllJson}
+            className="btn btn-secondary"
+            style={{ fontSize: '0.76rem', padding: '0.3rem 0.65rem' }}
+            data-testid="youtube-export-all-json"
+          >
+            📦 Export JSON
+          </button>
           <button
             type="button"
             onClick={onClearAll}

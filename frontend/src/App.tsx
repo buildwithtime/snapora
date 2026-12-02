@@ -9,30 +9,39 @@ import { QueueControls } from './components/QueueControls.js';
 import { QueueList } from './components/QueueList.js';
 import { SecurityBanner } from './components/SecurityBanner.js';
 import { YouTubeWorkspace } from './features/youtube/YouTubeWorkspace.js';
+import { PinterestWorkspace } from './features/pinterest/PinterestWorkspace.js';
 
-export type WorkspaceTab = 'instagram' | 'youtube';
+export type WorkspaceTab = 'instagram' | 'youtube' | 'pinterest';
+
+function resolveTabFromHash(hash: string): WorkspaceTab {
+  if (hash === '#youtube') return 'youtube';
+  if (hash === '#pinterest') return 'pinterest';
+  return 'instagram';
+}
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
-    if (typeof window !== 'undefined' && window.location.hash === '#youtube') {
-      return 'youtube';
+    if (typeof window !== 'undefined') {
+      return resolveTabFromHash(window.location.hash);
     }
     return 'instagram';
   });
+  const [handoffUrl, setHandoffUrl] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const handleHashChange = () => {
-      if (window.location.hash === '#youtube') {
-        setActiveTab('youtube');
-      } else {
-        setActiveTab('instagram');
-      }
+      setActiveTab(resolveTabFromHash(window.location.hash));
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const switchTab = (tab: WorkspaceTab) => {
+  const switchTab = (tab: WorkspaceTab, prefillUrl?: string) => {
+    if (prefillUrl !== undefined) {
+      setHandoffUrl(prefillUrl);
+    } else {
+      setHandoffUrl(undefined);
+    }
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
       window.location.hash = tab;
@@ -43,18 +52,11 @@ export const App: React.FC = () => {
     <QueueProvider>
       <ProfileGalleryProvider>
         <div className="container">
-          <Header />
+          <Header onSelectWorkspace={(tab) => switchTab(tab)} />
 
           {/* Navigation Workspace Switcher */}
           <nav
-            style={{
-              display: 'flex',
-              gap: '0.6rem',
-              marginBottom: '2rem',
-              borderBottom: '1px solid var(--border-subtle)',
-              paddingBottom: '0.75rem',
-              alignItems: 'center'
-            }}
+            className="workspace-tabs"
             role="tablist"
             aria-label="Workspace Selection"
           >
@@ -63,12 +65,7 @@ export const App: React.FC = () => {
               role="tab"
               aria-selected={activeTab === 'instagram'}
               onClick={() => switchTab('instagram')}
-              className={`btn ${activeTab === 'instagram' ? 'btn-primary' : 'btn-secondary'}`}
-              style={{
-                borderRadius: '20px',
-                fontSize: '0.86rem',
-                padding: '0.45rem 1.1rem'
-              }}
+              className={`btn workspace-tab-btn ${activeTab === 'instagram' ? 'btn-primary' : 'btn-secondary'}`}
               data-testid="tab-instagram"
             >
               📸 Instagram Queue
@@ -78,32 +75,48 @@ export const App: React.FC = () => {
               role="tab"
               aria-selected={activeTab === 'youtube'}
               onClick={() => switchTab('youtube')}
-              className={`btn ${activeTab === 'youtube' ? 'btn-primary' : 'btn-secondary'}`}
-              style={{
-                borderRadius: '20px',
-                fontSize: '0.86rem',
-                padding: '0.45rem 1.1rem'
-              }}
+              className={`btn workspace-tab-btn ${activeTab === 'youtube' ? 'btn-primary' : 'btn-secondary'}`}
               data-testid="tab-youtube"
             >
               ▶️ YouTube Workspace
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'pinterest'}
+              onClick={() => switchTab('pinterest')}
+              className={`btn workspace-tab-btn ${activeTab === 'pinterest' ? 'btn-primary' : 'btn-secondary'}`}
+              data-testid="tab-pinterest"
+            >
+              📌 Pinterest Workspace
             </button>
           </nav>
 
           <main>
             {activeTab === 'instagram' ? (
               <>
-                <UrlInputSection onSwitchToYouTube={() => switchTab('youtube')} />
+                <UrlInputSection
+                  onSwitchToYouTube={(url) => switchTab('youtube', url)}
+                  onSwitchToPinterest={(url) => switchTab('pinterest', url)}
+                />
                 <ProfileGallery />
                 <StatsBar />
                 <QueueControls />
                 <QueueList />
               </>
+            ) : activeTab === 'youtube' ? (
+              <YouTubeWorkspace
+                initialUrl={handoffUrl}
+                onSwitchWorkspace={(tab, url) => switchTab(tab, url)}
+              />
             ) : (
-              <YouTubeWorkspace />
+              <PinterestWorkspace
+                initialUrl={handoffUrl}
+                onSwitchWorkspace={(tab, url) => switchTab(tab, url)}
+              />
             )}
           </main>
-          <SecurityBanner />
+          <SecurityBanner activeTab={activeTab} />
         </div>
       </ProfileGalleryProvider>
     </QueueProvider>

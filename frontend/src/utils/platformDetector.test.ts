@@ -11,7 +11,7 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
   const registry = new UniversalPlatformRegistry();
 
   describe('Built-in Platform Detectors Initialization', () => {
-    it('initializes with built-in Instagram and YouTube platform detectors', () => {
+    it('initializes with built-in Instagram, YouTube, and Pinterest platform detectors', () => {
       const ig = registry.getDetector('instagram');
       expect(ig).toBeDefined();
       expect(ig?.platformId).toBe('instagram');
@@ -20,7 +20,11 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
       expect(yt).toBeDefined();
       expect(yt?.platformId).toBe('youtube');
 
-      expect(registry.listDetectors()).toHaveLength(2);
+      const pin = registry.getDetector('pinterest');
+      expect(pin).toBeDefined();
+      expect(pin?.platformId).toBe('pinterest');
+
+      expect(registry.listDetectors()).toHaveLength(3);
     });
   });
 
@@ -134,46 +138,79 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
     });
   });
 
+  describe('Pinterest Detection Consistency (Parity with Backend)', () => {
+    it('detects canonical Pinterest Pin URLs and normalizes them', () => {
+      const res = registry.detectPlatform('https://www.pinterest.com/pin/123456789012345678/?invite_code=xyz');
+      expect(res.matched).toBe(true);
+      expect(res.platformId).toBe('pinterest');
+      expect(res.info?.contentId).toBe('123456789012345678');
+      expect(res.info?.canonicalUrl).toBe('https://www.pinterest.com/pin/123456789012345678/');
+    });
+
+    it('detects pin.it shortlinks', () => {
+      const res = registry.detectPlatform('https://pin.it/abc123XYZ');
+      expect(res.matched).toBe(true);
+      expect(res.platformId).toBe('pinterest');
+      expect(res.info?.shortcode).toBe('abc123XYZ');
+      expect(res.info?.canonicalUrl).toBe('https://pin.it/abc123XYZ');
+    });
+
+    it('rejects Pinterest boards and user profiles with explicit messages', () => {
+      const boardRes = registry.detectPlatform('https://www.pinterest.com/design/minimalism/');
+      expect(boardRes.matched).toBe(true);
+      expect(boardRes.error).toContain('boards');
+
+      const profRes = registry.detectPlatform('https://www.pinterest.com/designlover/');
+      expect(profRes.matched).toBe(true);
+      expect(profRes.error).toContain('profiles');
+    });
+
+    it('enforces download host isolation for Pinterest', () => {
+      expect(registry.isAllowedDownloadHost('i.pinimg.com')).toBe(true);
+      expect(registry.isAllowedDownloadHost('pinterest.com')).toBe(false);
+    });
+  });
+
   describe('UniversalPlatformRegistry Dynamic Registration & Security', () => {
     it('allows registering additional platform detectors dynamically', () => {
       const mockDetector: IPlatformDetector = {
-        platformId: 'pinterest',
-        name: 'MockPinterestDetector',
-        supportedHostnames: ['pinterest.com'],
+        platformId: 'tiktok',
+        name: 'MockTikTokDetector',
+        supportedHostnames: ['tiktok.com'],
         matches(url: URL) {
-          return url.hostname.includes('pinterest.com');
+          return url.hostname.includes('tiktok.com');
         },
         detect(rawUrl: string, parsedUrl: URL): PlatformDetectResult {
           return {
             matched: true,
-            platformId: 'pinterest',
+            platformId: 'tiktok',
             info: {
-              platformId: 'pinterest',
-              contentType: 'image',
+              platformId: 'tiktok',
+              contentType: 'video',
               canonicalUrl: `https://${parsedUrl.hostname}${parsedUrl.pathname}`,
               originalUrl: rawUrl,
-              shortcode: 'pin123',
-              contentId: 'pin123'
+              shortcode: 'vid123',
+              contentId: 'vid123'
             }
           };
         },
         isAllowedDownloadHost(hostname: string) {
-          return hostname === 'i.pinimg.com';
+          return hostname === 'v16.tiktokcdn.com';
         },
         getAllowedDownloadHosts() {
-          return ['i.pinimg.com'];
+          return ['v16.tiktokcdn.com'];
         }
       };
 
       registry.registerDetector(mockDetector);
-      expect(registry.getDetector('pinterest')).toBeDefined();
-      expect(registry.listDetectors()).toHaveLength(3);
+      expect(registry.getDetector('tiktok')).toBeDefined();
+      expect(registry.listDetectors()).toHaveLength(4);
 
-      const res = registry.detectPlatform('https://www.pinterest.com/pin/123456789/');
+      const res = registry.detectPlatform('https://www.tiktok.com/@creator/video/123456789');
       expect(res.matched).toBe(true);
-      expect(res.platformId).toBe('pinterest');
+      expect(res.platformId).toBe('tiktok');
 
-      expect(registry.isAllowedDownloadHost('i.pinimg.com')).toBe(true);
+      expect(registry.isAllowedDownloadHost('v16.tiktokcdn.com')).toBe(true);
       expect(registry.isAllowedDownloadHost('unapproved.com')).toBe(false);
     });
 
