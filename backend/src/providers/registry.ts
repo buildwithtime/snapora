@@ -6,6 +6,7 @@ import { AuthorizedAccountMediaProvider } from './authorized.js';
 import { PublicWebMediaProvider } from './public.js';
 import { YouTubeMediaProvider } from './youtube/index.js';
 import { PinterestMediaProvider } from './pinterest/index.js';
+import { TikTokMediaProvider } from './tiktok/index.js';
 import { parseInstagramUrl } from '../utils/urlParser.js';
 import { universalPlatformRegistry, UniversalPlatformRegistry } from '../utils/platformDetector.js';
 import { config } from '../config/index.js';
@@ -35,6 +36,7 @@ export class ProviderCapabilityRegistry {
     this.register(new PublicWebMediaProvider());
     this.register(new YouTubeMediaProvider());
     this.register(new PinterestMediaProvider());
+    this.register(new TikTokMediaProvider());
 
     if (config.defaultProvider && this.providers.has(config.defaultProvider)) {
       this.defaultProviderId = config.defaultProvider;

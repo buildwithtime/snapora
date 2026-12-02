@@ -8,7 +8,7 @@ interface YouTubeUrlInputProps {
   isLoading: boolean;
   activeCanonicalUrl?: string;
   initialUrl?: string;
-  onSwitchWorkspace?: (tab: 'instagram' | 'pinterest', url?: string) => void;
+  onSwitchWorkspace?: (tab: 'instagram' | 'pinterest' | 'tiktok', url?: string) => void;
 }
 
 export const YouTubeUrlInput: React.FC<YouTubeUrlInputProps> = ({
@@ -26,7 +26,7 @@ export const YouTubeUrlInput: React.FC<YouTubeUrlInputProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [detectedFormat, setDetectedFormat] = useState<string | null>(null);
   const [crossPlatformTarget, setCrossPlatformTarget] = useState<{
-    tab: 'instagram' | 'pinterest';
+    tab: 'instagram' | 'pinterest' | 'tiktok';
     url: string;
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +54,11 @@ export const YouTubeUrlInput: React.FC<YouTubeUrlInputProps> = ({
     try {
       const detectResult = universalPlatformRegistry.detectPlatform(trimmed);
 
-      if (detectResult.platformId === 'instagram' || detectResult.platformId === 'pinterest') {
+      if (
+        detectResult.platformId === 'instagram' ||
+        detectResult.platformId === 'pinterest' ||
+        detectResult.platformId === 'tiktok'
+      ) {
         setCrossPlatformTarget({ tab: detectResult.platformId, url: trimmed });
       } else {
         setCrossPlatformTarget(null);
@@ -323,13 +327,12 @@ export const YouTubeUrlInput: React.FC<YouTubeUrlInputProps> = ({
                   padding: '0.8rem 1rem',
                   borderRadius: 'var(--radius-sm)',
                   background: 'var(--bg-input)',
-                  border: `1px solid ${
-                    validationError
-                      ? 'var(--status-failed)'
-                      : detectedFormat
+                  border: `1px solid ${validationError
+                    ? 'var(--status-failed)'
+                    : detectedFormat
                       ? 'var(--status-ready)'
                       : 'var(--border-subtle)'
-                  }`,
+                    }`,
                   color: 'var(--text-main)',
                   fontSize: '0.95rem',
                   outline: 'none',
@@ -462,14 +465,26 @@ export const YouTubeUrlInput: React.FC<YouTubeUrlInputProps> = ({
             }}
           >
             <span>
-              Detected {crossPlatformTarget.tab === 'pinterest' ? 'Pinterest' : 'Instagram'} URL. Open in its workspace?
+              Detected{' '}
+              {crossPlatformTarget.tab === 'pinterest'
+                ? 'Pinterest'
+                : crossPlatformTarget.tab === 'tiktok'
+                  ? 'TikTok'
+                  : 'Instagram'}{' '}
+              URL. Open in its workspace?
             </span>
             <button
               type="button"
               onClick={() => onSwitchWorkspace(crossPlatformTarget.tab, crossPlatformTarget.url)}
               className="btn btn-secondary btn-sm"
             >
-              Switch to {crossPlatformTarget.tab === 'pinterest' ? 'Pinterest' : 'Instagram'} ↗
+              Switch to{' '}
+              {crossPlatformTarget.tab === 'pinterest'
+                ? 'Pinterest'
+                : crossPlatformTarget.tab === 'tiktok'
+                  ? 'TikTok'
+                  : 'Instagram'}{' '}
+              ↗
             </button>
           </div>
         )}

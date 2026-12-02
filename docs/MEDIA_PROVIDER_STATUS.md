@@ -8,10 +8,10 @@ Snapora utilizes a universal, decoupled provider architecture (`UniversalPlatfor
 
 | Platform | Milestone | Status | Supported Features | Features On Hold / Prohibited |
 | :--- | :--- | :--- | :--- | :--- |
-| **Instagram** | Baseline / M1 | **`ACTIVE`** (Production) | Posts (`/p/`), Reels (`/reel/`), Carousels, Profile Discovery, Rate-Limit Resilience | ⏸️ Profile-wide bulk ZIP download, infinite pagination |
-| **YouTube** | Phase 2 – M2 | **`ACTIVE`** (Backend Merged, UI Implemented) | Video & Shorts metadata, multi-res thumbnails, embed player, JSON export, workspace history, user notes/tags | 🚫 Stream ripping, video download, DRM bypass, playlists/channels |
-| **Pinterest** | Phase 2 – M3 | **`ACTIVE`** (Backend Core Implemented, UI Planned for M3c) | Public Pin metadata discovery, verified 236x thumbnail preview, standalone embed frame (`assets.pinterest.com`), SSRF-safe shortlink resolution (`pin.it`), 30-day retention | 🚫 Bulk image downloading, video downloading, stream ripping, private boards, auth bypass |
-| **TikTok** | Phase 2 – M4 | **`PLANNED`** | Public video discovery, cover art, author metadata, official embed player | 🚫 Watermark removal, stream scraping |
+| **Instagram** | Baseline / M1 | **`ACTIVE`** (Production) | Posts (`/p/`), Reels (`/reel/`), Carousels, Profile Discovery, 3x Auto-Retry, Rate-Limit Resilience | ⏸️ Profile-wide bulk ZIP download, infinite pagination |
+| **YouTube** | Phase 2 – M2 | **`ACTIVE`** (Production + Batch UI) | Single & Multi-Link Batch video/Shorts metadata, multi-res thumbnails, embed player, JSON export, workspace history, user notes/tags | 🚫 Stream ripping, video download, DRM bypass, playlists/channels |
+| **Pinterest** | Phase 2 – M3 | **`ACTIVE`** (Backend Core + M3c Workspace UI) | Single & Multi-Link Batch Pin discovery, verified 236x thumbnail preview, standalone embed frame (`assets.pinterest.com`), SSRF-safe shortlink resolution (`pin.it`), 30-day retention | 🚫 Bulk image downloading, video downloading, stream ripping, private boards, auth bypass |
+| **TikTok** | Phase 2 – M4 | **`ACTIVE`** (Backend + `#tiktok` Workspace UI) | Single & Multi-Link Batch public video discovery via official oEmbed, cover art download, author metadata, official sandboxed player embed, 30-day retention | 🚫 Watermark removal, stream scraping |
 | **Facebook** | Phase 2 – M5 | **`PLANNED`** | Public posts & Facebook Watch embeds via Graph API v21.0 | 🚫 Session scraping, private group bypass |
 | **X (Twitter)** | Phase 2 – M6 | **`PLANNED`** | Tweet embeds, author attribution, public media attachments | 🚫 Firehose scraping, login wall bypass |
 
@@ -126,11 +126,28 @@ The active `PinterestMediaProvider` (`backend/src/providers/pinterest/`) is impl
   * *Canonical URLs & Pin Identifiers*: Whether platform identifiers and canonical permalinks constitute 'Pinterest Data' subject to mandatory 30-day deletion remains an unresolved policy interpretation across developer platforms. Snapora does not claim broad exemption; instead, it enforces transparent 30-day lifecycle timestamps on resolved metadata to enable refresh workflows.
 * **Strict Non-Circumvention Policy**: Zero stream ripping, original video downloading, or bulk image downloading. Only verified preview thumbnails and metadata export are supported.
 * **Network & SSRF Safeguards**: Whitelist strictly limits outbound connections to `www.pinterest.com`, `pinterest.com`, `pin.it`, `api.pinterest.com`, and `i.pinimg.com`. (Legacy `s-media-cache-ak0.pinimg.com` is omitted to minimize the security perimeter).
-* **Testing Status**: 89 dedicated unit and integration tests passing; 674 total tests across repository.
+* **Frontend Workspace (`M3c`)**: Single and Multi-Link Batch resolution UI under `#pinterest`, sandboxed embed preview, cover download, 30-day retention tracking, notes/tags, and local history.
 
 ---
 
-## 6. Separation of Preview vs. Media Downloading
+## 6. Active Provider Implementations: TikTok (Milestone 4)
+
+### A. Provider Decomposition
+The active `TikTokMediaProvider` (`backend/src/providers/tiktok/`) implements `IMediaProvider` with zero-auth official discovery:
+* `TikTokPlatformDetector`: Matches canonical `tiktok.com/@user/video/{id}`, `vm.tiktok.com/{code}`, `vt.tiktok.com/{code}`, and `/t/{code}` URLs while rejecting profiles and search/explore feeds.
+* `TikTokUrlParser`: Parses 15–22 digit numeric video IDs and resolves shortlinks safely via up to 5 SSRF-validated redirect hops.
+* `TikTokOEmbedClient`: Queries `https://www.tiktok.com/oembed` (`TIKTOK_OEMBED_ENABLED`, 512KB limit, 10s timeout) for title, author, handle, cover thumbnail, and embed HTML.
+* `TikTokEmbedService`: Produces canonical sandboxed embed URL (`https://www.tiktok.com/player/v1/{videoId}`) with `embedStatus: 'unknown'` unless verified otherwise.
+* `TikTokMetadataNormalizer`: Enforces 30-day lifecycle expiration timestamps (`metadataExpiresAt`), strict non-circumvention flags, and clean cover metadata.
+
+### B. TikTok Compliance & Guardrails
+* **Zero Watermark Stripping**: Video streams are never ripped; only official embed playback and verified cover image preview/download are exposed.
+* **SSRF Allowlist**: Strictly permits `www.tiktok.com`, `tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`, and verified `*.tiktokcdn.com`, `*.tiktokcdn-us.com`, `*.byteoversea.com`, `*.muscdn.com` cover image hosts.
+* **Testing Status**: 716 total automated tests passing across frontend (285) and backend (431).
+
+---
+
+## 7. Separation of Preview vs. Media Downloading
 
 Snapora enforces a strict architectural boundary between preview retrieval and file downloading across all platforms:
 
@@ -166,7 +183,7 @@ When a live preview is retrieved:
 
 ---
 
-## 7. Prohibited Pathways & Security Standards
+## 8. Prohibited Pathways & Security Standards
 
 To preserve open-source integrity, user security, and platform compliance:
 1. **SSRF Hardening**: Download and preview proxy requests undergo pre-flight DNS resolution and IP allowlist validation, blocking private (RFC1918), loopback, link-local, and cloud metadata (`169.254.169.254`) addresses.
@@ -176,4 +193,4 @@ To preserve open-source integrity, user security, and platform compliance:
 
 ---
 
-*Last updated: 2026-11-06 (Post-Milestone 1 Merge)*
+*Last updated: 2026-12-02 (Milestones 2–4 & Universal Auto-Router Active)*

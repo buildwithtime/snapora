@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import App from '../App.js';
 import * as youtubeApi from '../features/youtube/services/youtubeApi.js';
+import * as tiktokApi from '../features/tiktok/services/tiktokApi.js';
 
 vi.mock('../utils/storage.js', () => ({
   saveJobsToStorage: vi.fn(),
@@ -174,5 +175,51 @@ describe('Competitive Edge UI & Multi-Platform Workflow Upgrades', () => {
 
     expect(screen.getByText('ALPHA111')).toBeDefined();
     expect(screen.queryByText('BETA222')).toBeNull();
+  });
+
+  it('navigates to TikTok Workspace via #tiktok and auto-routes TikTok links when Auto-Route is enabled', async () => {
+    const ttSpy = vi.spyOn(tiktokApi, 'resolveTikTokVideo').mockResolvedValueOnce({
+      ok: true,
+      data: {
+        videoId: '6718335390845095173',
+        canonicalUrl: 'https://www.tiktok.com/@scout2015/video/6718335390845095173',
+        title: 'Auto-Routed TikTok Clip',
+        author: 'scout2015',
+        embedUrl: 'https://www.tiktok.com/player/v1/6718335390845095173',
+        embedStatus: 'unknown',
+        metadataCapability: 'BASIC_METADATA',
+        metadataFetchedAt: new Date().toISOString(),
+        metadataExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        thumbnails: [],
+        isExpired: false
+      }
+    });
+
+    render(<App />);
+
+    // Manual tab navigation works
+    fireEvent.click(screen.getByTestId('tab-tiktok'));
+    expect(window.location.hash).toBe('#tiktok');
+    expect(screen.getByTestId('tiktok-workspace')).toBeDefined();
+
+    // Return to Instagram, enable Auto-Route, submit TikTok URL
+    fireEvent.click(screen.getByTestId('tab-instagram'));
+    fireEvent.click(screen.getByTestId('auto-route-toggle'));
+    expect(localStorage.getItem('snapora_auto_route')).toBe('true');
+
+    const igInput = screen.getByPlaceholderText(/Paste your Instagram link/i);
+    fireEvent.change(igInput, {
+      target: { value: 'https://www.tiktok.com/@scout2015/video/6718335390845095173' }
+    });
+    fireEvent.click(screen.getByText('Fetch Media'));
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#tiktok');
+      expect(ttSpy).toHaveBeenCalledWith(
+        'https://www.tiktok.com/@scout2015/video/6718335390845095173',
+        expect.anything()
+      );
+      expect(screen.getByTestId('tiktok-metadata-card')).toBeDefined();
+    });
   });
 });

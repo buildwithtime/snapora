@@ -11,7 +11,7 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
   const registry = new UniversalPlatformRegistry();
 
   describe('Built-in Platform Detectors Initialization', () => {
-    it('initializes with built-in Instagram, YouTube, and Pinterest platform detectors', () => {
+    it('initializes with built-in Instagram, YouTube, Pinterest, and TikTok platform detectors', () => {
       const ig = registry.getDetector('instagram');
       expect(ig).toBeDefined();
       expect(ig?.platformId).toBe('instagram');
@@ -24,7 +24,11 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
       expect(pin).toBeDefined();
       expect(pin?.platformId).toBe('pinterest');
 
-      expect(registry.listDetectors()).toHaveLength(3);
+      const tt = registry.getDetector('tiktok');
+      expect(tt).toBeDefined();
+      expect(tt?.platformId).toBe('tiktok');
+
+      expect(registry.listDetectors()).toHaveLength(4);
     });
   });
 
@@ -171,46 +175,68 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
     });
   });
 
+  describe('TikTok Detection Consistency (Parity with Backend)', () => {
+    it('detects canonical TikTok user video URLs and normalizes them', () => {
+      const res = registry.detectPlatform('https://www.tiktok.com/@scout2015/video/6718335390845095173?sender_device=pc');
+      expect(res.matched).toBe(true);
+      expect(res.platformId).toBe('tiktok');
+      expect(res.info?.contentId).toBe('6718335390845095173');
+      expect(res.info?.canonicalUrl).toBe('https://www.tiktok.com/@scout2015/video/6718335390845095173');
+    });
+
+    it('detects vm.tiktok.com and /t/ shortlinks', () => {
+      const res = registry.detectPlatform('https://vm.tiktok.com/ZM8abcdef/');
+      expect(res.matched).toBe(true);
+      expect(res.platformId).toBe('tiktok');
+      expect(res.info?.canonicalUrl).toBe('https://vm.tiktok.com/ZM8abcdef');
+    });
+
+    it('enforces download host isolation for TikTok', () => {
+      expect(registry.isAllowedDownloadHost('p16-sign.tiktokcdn-us.com')).toBe(true);
+      expect(registry.isAllowedDownloadHost('tiktok.com')).toBe(false);
+    });
+  });
+
   describe('UniversalPlatformRegistry Dynamic Registration & Security', () => {
     it('allows registering additional platform detectors dynamically', () => {
       const mockDetector: IPlatformDetector = {
-        platformId: 'tiktok',
-        name: 'MockTikTokDetector',
-        supportedHostnames: ['tiktok.com'],
+        platformId: 'facebook',
+        name: 'MockFacebookDetector',
+        supportedHostnames: ['facebook.com'],
         matches(url: URL) {
-          return url.hostname.includes('tiktok.com');
+          return url.hostname.includes('facebook.com');
         },
         detect(rawUrl: string, parsedUrl: URL): PlatformDetectResult {
           return {
             matched: true,
-            platformId: 'tiktok',
+            platformId: 'facebook',
             info: {
-              platformId: 'tiktok',
+              platformId: 'facebook',
               contentType: 'video',
               canonicalUrl: `https://${parsedUrl.hostname}${parsedUrl.pathname}`,
               originalUrl: rawUrl,
-              shortcode: 'vid123',
-              contentId: 'vid123'
+              shortcode: 'fb123',
+              contentId: 'fb123'
             }
           };
         },
         isAllowedDownloadHost(hostname: string) {
-          return hostname === 'v16.tiktokcdn.com';
+          return hostname === 'video.fbcdn.net';
         },
         getAllowedDownloadHosts() {
-          return ['v16.tiktokcdn.com'];
+          return ['video.fbcdn.net'];
         }
       };
 
       registry.registerDetector(mockDetector);
-      expect(registry.getDetector('tiktok')).toBeDefined();
-      expect(registry.listDetectors()).toHaveLength(4);
+      expect(registry.getDetector('facebook')).toBeDefined();
+      expect(registry.listDetectors()).toHaveLength(5);
 
-      const res = registry.detectPlatform('https://www.tiktok.com/@creator/video/123456789');
+      const res = registry.detectPlatform('https://www.facebook.com/watch/?v=123456789');
       expect(res.matched).toBe(true);
-      expect(res.platformId).toBe('tiktok');
+      expect(res.platformId).toBe('facebook');
 
-      expect(registry.isAllowedDownloadHost('v16.tiktokcdn.com')).toBe(true);
+      expect(registry.isAllowedDownloadHost('video.fbcdn.net')).toBe(true);
       expect(registry.isAllowedDownloadHost('unapproved.com')).toBe(false);
     });
 

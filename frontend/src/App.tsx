@@ -10,12 +10,14 @@ import { QueueList } from './components/QueueList.js';
 import { SecurityBanner } from './components/SecurityBanner.js';
 import { YouTubeWorkspace } from './features/youtube/YouTubeWorkspace.js';
 import { PinterestWorkspace } from './features/pinterest/PinterestWorkspace.js';
+import { TikTokWorkspace } from './features/tiktok/TikTokWorkspace.js';
 
-export type WorkspaceTab = 'instagram' | 'youtube' | 'pinterest';
+export type WorkspaceTab = 'instagram' | 'youtube' | 'pinterest' | 'tiktok';
 
 function resolveTabFromHash(hash: string): WorkspaceTab {
   if (hash === '#youtube') return 'youtube';
   if (hash === '#pinterest') return 'pinterest';
+  if (hash === '#tiktok') return 'tiktok';
   return 'instagram';
 }
 
@@ -27,6 +29,7 @@ export const App: React.FC = () => {
     return 'instagram';
   });
   const [handoffUrl, setHandoffUrl] = useState<string | undefined>(undefined);
+  const [handoffAutoResolve, setHandoffAutoResolve] = useState<boolean>(false);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -36,11 +39,13 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const switchTab = (tab: WorkspaceTab, prefillUrl?: string) => {
+  const switchTab = (tab: WorkspaceTab, prefillUrl?: string, autoResolve = false) => {
     if (prefillUrl !== undefined) {
       setHandoffUrl(prefillUrl);
+      setHandoffAutoResolve(autoResolve);
     } else {
       setHandoffUrl(undefined);
+      setHandoffAutoResolve(false);
     }
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
@@ -90,14 +95,25 @@ export const App: React.FC = () => {
             >
               📌 Pinterest Workspace
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tiktok'}
+              onClick={() => switchTab('tiktok')}
+              className={`btn workspace-tab-btn ${activeTab === 'tiktok' ? 'btn-primary' : 'btn-secondary'}`}
+              data-testid="tab-tiktok"
+            >
+              🎵 TikTok Workspace
+            </button>
           </nav>
 
           <main>
             {activeTab === 'instagram' ? (
               <>
                 <UrlInputSection
-                  onSwitchToYouTube={(url) => switchTab('youtube', url)}
-                  onSwitchToPinterest={(url) => switchTab('pinterest', url)}
+                  onSwitchToYouTube={(url, autoResolve) => switchTab('youtube', url, autoResolve)}
+                  onSwitchToPinterest={(url, autoResolve) => switchTab('pinterest', url, autoResolve)}
+                  onSwitchToTikTok={(url, autoResolve) => switchTab('tiktok', url, autoResolve)}
                 />
                 <ProfileGallery />
                 <StatsBar />
@@ -107,11 +123,19 @@ export const App: React.FC = () => {
             ) : activeTab === 'youtube' ? (
               <YouTubeWorkspace
                 initialUrl={handoffUrl}
+                autoResolveInitialUrl={handoffAutoResolve}
+                onSwitchWorkspace={(tab, url) => switchTab(tab, url)}
+              />
+            ) : activeTab === 'pinterest' ? (
+              <PinterestWorkspace
+                initialUrl={handoffUrl}
+                autoResolveInitialUrl={handoffAutoResolve}
                 onSwitchWorkspace={(tab, url) => switchTab(tab, url)}
               />
             ) : (
-              <PinterestWorkspace
+              <TikTokWorkspace
                 initialUrl={handoffUrl}
+                autoResolveInitialUrl={handoffAutoResolve}
                 onSwitchWorkspace={(tab, url) => switchTab(tab, url)}
               />
             )}

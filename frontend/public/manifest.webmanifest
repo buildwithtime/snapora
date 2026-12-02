@@ -1,11 +1,12 @@
 {
-  "name": "Snapora — Instagram Media Downloader Queue",
+  "name": "Snapora — Universal Media Downloader & Discovery Workspace",
   "short_name": "Snapora",
-  "description": "Fast, private, open-source multi-URL Instagram media downloader queue with sequential processing and IndexedDB persistence.",
+  "description": "Fast, private, open-source multi-platform media workspace supporting Instagram multi-URL queues & profiles, YouTube metadata/thumbnails, Pinterest pins, and TikTok public discovery.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",
+  "categories": ["utilities", "productivity"],
   "icons": [
     {
       "src": "./favicon.svg",

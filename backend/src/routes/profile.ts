@@ -79,15 +79,15 @@ export async function profileRoutes(app: FastifyInstance, options?: { provider?:
 
       const clientAbortController = new AbortController();
       const onClose = () => {
-        if (!reply.raw.writableEnded) {
+        if (!reply.raw.writableFinished && !reply.raw.writableEnded) {
           clientAbortController.abort();
         }
       };
 
-      if (request.raw.destroyed) {
+      if (reply.raw.destroyed) {
         clientAbortController.abort();
       } else {
-        request.raw.on('close', onClose);
+        reply.raw.on('close', onClose);
       }
 
       try {
@@ -158,7 +158,7 @@ export async function profileRoutes(app: FastifyInstance, options?: { provider?:
           createErrorResponse('PROVIDER_ERROR', 'An unexpected error occurred while discovering profile media')
         );
       } finally {
-        request.raw.off('close', onClose);
+        reply.raw.off('close', onClose);
       }
     }
   );

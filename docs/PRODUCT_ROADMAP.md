@@ -2,7 +2,7 @@
 
 **Product Vision**: **Snapora – Your Universal Media Workspace**
 **Repository**: [buildwithtime/snapora](https://github.com/buildwithtime/snapora)
-**Current Baseline**: `d7e78431292aa1f8df21c9ca2cbbcb0b9d65abd8` (Phase 2 – Milestone 2a Merged, M2b Branch Active)
+**Current Phase**: Phase 2 — Universal Media Workspace (Milestones 1–4 Active: Instagram, YouTube, Pinterest, TikTok + Universal Auto-Router)
 **Production Service**: `https://snapora-1r3i.onrender.com/`
 
 ---
@@ -53,9 +53,9 @@ The existing, hardened Instagram engine remains fully active, supported, and pro
 │ Priority        │ Milestone & Platform Focus                      │ Status     │
 ├─────────────────┼─────────────────────────────────────────────────┼────────────┤
 │ Milestone 1     │ Universal Provider & Type Abstraction           │ ✅ Merged  │
-│ Milestone 2 (1) │ YouTube – Metadata & Thumbnail Workspace        │ ✅ Merged  │
-│ Milestone 3 (2) │ Pinterest – Public Pin Discovery & Workspace    │ 🟢 Implemented (M3a Feasibility, M3b Backend Core) │
-│ Milestone 4 (3) │ TikTok – Public Discovery & Permitted Embeds    │ ⚪ Planned │
+│ Milestone 2 (1) │ YouTube – Metadata & Thumbnail Workspace        │ ✅ Active (Single + Multi-Link Batch) │
+│ Milestone 3 (2) │ Pinterest – Public Pin Discovery & Workspace    │ ✅ Active (Backend Core + M3c Workspace UI) │
+│ Milestone 4 (3) │ TikTok – Public Discovery & Permitted Embeds    │ ✅ Implemented (Backend + `#tiktok` Workspace + Auto-Route) │
 │ Milestone 5 (4) │ Facebook – Official API & Public Media Preview  │ ⚪ Planned │
 │ Milestone 6 (5) │ X/Twitter – Official API & Embed Integrations   │ ⚪ Planned │
 │ Milestone 7 (6) │ Instagram Profile-Wide Downloading              │ ⏸️ Deferred│
@@ -121,7 +121,7 @@ The existing, hardened Instagram engine remains fully active, supported, and pro
 ---
 
 #### Milestone 3: Pinterest – Public Pin Discovery & Workspace
-* **Status**: 🟢 **Implemented** (M3a Feasibility & Architecture Verified, M3b Backend Provider Core Implemented; M3c Frontend Workspace Planned)
+* **Status**: ✅ **Completed & Active** (M3a Feasibility & Architecture Verified, M3b Backend Core + M3c Frontend Workspace UI `#pinterest`)
 * **Target Objective**: Add support for discovering public Pinterest pins, extracting verified preview thumbnails, providing secure standalone embed frames, and enforcing strict 30-day data retention and non-circumvention policies.
 * **Key Components**:
   1. `PinterestPlatformDetector`: Match `pinterest.com/pin/*`, `pin.it/*`, `pinterest.<tld>/*`, and `*.pinterest.com/*`. Rejects boards, profiles, feeds, and invalid Pin IDs.
@@ -131,23 +131,26 @@ The existing, hardened Instagram engine remains fully active, supported, and pro
      * `PinterestEmbedService`: Privacy-enhanced standalone sandboxed embed frame (`https://assets.pinterest.com/ext/embed.html?id={pinId}&src=oembed`) with `allow-scripts allow-same-origin allow-popups`.
      * `PinterestThumbnailService`: 236x thumbnail verification via JPEG binary SOF markers and MIME type check with fail-soft fallback.
      * `PinterestMetadataNormalizer`: Standardized normalization with 30-day lifecycle retention timestamps and strict non-circumvention (`downloadAvailable: false`, `downloadable: false`).
-  3. **Non-Circumvention Compliance**: Strict prohibition against bulk image downloading, video downloading, and stream ripping. Preview thumbnails and metadata export only.
-  4. **SSRF Allowlist**: Whitelist `i.pinimg.com`, `assets.pinterest.com`, `pinterest.com`, `pin.it`. (Legacy `s-media-cache-ak0.pinimg.com` omitted to maintain tightest boundary).
-  5. **Testing Status**: 674 automated tests passing (258 frontend + 416 backend) with 89 dedicated Pinterest provider tests.
+  3. `PinterestWorkspace` Frontend Suite (`frontend/src/features/pinterest/`): Single + Multi-Link Batch resolution, verified cover downloads, sandboxed embed toggle, 30-day retention badges, JSON export, notes/tags editor, and local history.
+  4. **Non-Circumvention Compliance**: Strict prohibition against bulk image downloading, video downloading, and stream ripping. Preview thumbnails and metadata export only.
+  5. **SSRF Allowlist**: Whitelist `i.pinimg.com`, `assets.pinterest.com`, `pinterest.com`, `pin.it`. (Legacy `s-media-cache-ak0.pinimg.com` omitted to maintain tightest boundary).
 
 ---
 
 #### Milestone 4: TikTok – Public Content Discovery & Permitted Integrations
-* **Status**: ⚪ **Planned**
-* **Target Objective**: Provide public TikTok video discovery, author metadata, cover art access, and official web player previews.
+* **Status**: ✅ **Implemented** (`TikTokMediaProvider` + `TikTokWorkspace` `#tiktok` + Universal Auto-Router)
+* **Target Objective**: Provide public TikTok video discovery, author metadata, cover art access, and official web player previews, plus seamless cross-platform auto-routing from the main input.
 * **Key Components**:
-  1. `TikTokPlatformDetector`: Match `tiktok.com/@*/video/*`, `vm.tiktok.com/*`, `vt.tiktok.com/*`.
-  2. `TikTokMediaProvider`:
-     * Official TikTok oEmbed API (`https://www.tiktok.com/oembed`) integration.
-     * Author handle, post caption, cover thumbnail, and embed blockquote ingestion.
-     * Official TikTok player embed rendering.
-  3. **Compliance Guardrails**: Zero watermark stripping, no anti-bot reverse engineering, strict use of official embed endpoints.
-  4. **SSRF Allowlist**: Whitelist `p16-sign*.tiktokcdn.com`, `*.byteoversea.com`, `www.tiktok.com`.
+  1. `TikTokPlatformDetector`: Matches canonical `tiktok.com/@*/video/*`, `vm.tiktok.com/*`, `vt.tiktok.com/*`, and `/t/*` shortlinks; rejects profiles and search/tag feeds.
+  2. `TikTokMediaProvider` (`backend/src/providers/tiktok/`):
+     * SSRF-safe shortlink traversal + canonical 15–22 digit video ID validation.
+     * Official TikTok oEmbed API (`https://www.tiktok.com/oembed`) integration with `TIKTOK_OEMBED_ENABLED` gate.
+     * Author handle, video title, verified CDN cover art, 30-day retention lifecycle, and official sandboxed embed player URL (`https://www.tiktok.com/player/v1/{id}`).
+  3. `TikTokWorkspace` Frontend Suite (`frontend/src/features/tiktok/`): Single + Multi-Link Batch resolution, cover image download, official player embed toggle, 30-day retention metadata/notes/tags, and workspace history.
+  4. **Universal Auto-Router & UX Hardening**: Smart cross-platform detection in `UrlInputSection` (`⚡ Open & Resolve Now` instant handoff + persisted `⚡ Auto-Route` toggle), automatic 3-attempt Instagram transient retry, light/dark theme toggle, queue search/status filters, and `/api/profile/discover` HTTP POST abort listener fix (`reply.raw`).
+  5. **Compliance Guardrails**: Zero watermark stripping, no anti-bot reverse engineering, strict use of official oEmbed/embed endpoints.
+  6. **SSRF Allowlist**: Whitelist `*.tiktokcdn.com`, `*.tiktokcdn-us.com`, `*.byteoversea.com`, `*.muscdn.com`, `www.tiktok.com`, `tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`.
+  7. **Testing Status**: 716 automated tests passing (285 frontend + 431 backend), zero lint or TypeScript errors.
 
 ---
 
@@ -206,4 +209,4 @@ The existing, hardened Instagram engine remains fully active, supported, and pro
 
 ---
 
-*Document revised and approved: 2026-11-06 (Post-Milestone 1 Merge)*
+*Document revised and updated: 2026-12-02 (Milestones 2–4 & Universal Auto-Router Active)*

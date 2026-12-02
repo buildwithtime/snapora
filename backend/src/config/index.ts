@@ -17,6 +17,7 @@ export interface AppConfig {
   adminApiKey?: string;
   youtubeApiKey?: string;
   pinterestOembedEnabled?: boolean;
+  tiktokOembedEnabled?: boolean;
 }
 
 export const DEFAULT_PRODUCTION_ORIGIN = 'https://snapora-1r3i.onrender.com';
@@ -123,7 +124,8 @@ export const config: AppConfig = {
   instagramGraphApiVersion: process.env.INSTAGRAM_GRAPH_API_VERSION?.trim() || 'v21.0',
   adminApiKey: process.env.ADMIN_API_KEY?.trim() || undefined,
   youtubeApiKey: process.env.YOUTUBE_API_KEY?.trim() || undefined,
-  pinterestOembedEnabled: process.env.PINTEREST_OEMBED_ENABLED !== 'false'
+  pinterestOembedEnabled: process.env.PINTEREST_OEMBED_ENABLED !== 'false',
+  tiktokOembedEnabled: process.env.TIKTOK_OEMBED_ENABLED !== 'false'
 };
 
 export interface ConfigValidationResult {
