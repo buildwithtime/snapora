@@ -21,14 +21,18 @@ describe('YouTubeThumbnailGallery Component Suite', () => {
     }
   ];
 
-  it('renders discovered thumbnail variants with dimensions and quality labels', () => {
-    render(<YouTubeThumbnailGallery thumbnails={thumbnails} title="Test Video" />);
+  it('renders discovered thumbnail variants with dimensions, quality labels, and direct download link', () => {
+    render(<YouTubeThumbnailGallery thumbnails={thumbnails} title="Test Video" videoId="dQw4w9WgXcQ" />);
 
     expect(screen.getByText('Discovered Thumbnails')).toBeDefined();
     expect(screen.getByText('2 Variants')).toBeDefined();
 
     expect(screen.getByTestId('thumbnail-card-maxresdefault')).toBeDefined();
     expect(screen.getByText('1280 × 720')).toBeDefined();
+
+    const dlBtn = screen.getByTestId('download-thumb-maxresdefault') as HTMLAnchorElement;
+    expect(dlBtn.getAttribute('href')).toContain('/api/download?');
+    expect(dlBtn.getAttribute('href')).toContain('youtube_dQw4w9WgXcQ_maxresdefault.jpg');
 
     expect(screen.getByTestId('thumbnail-card-hqdefault')).toBeDefined();
     expect(screen.getByText('480 × 360')).toBeDefined();

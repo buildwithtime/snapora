@@ -3,12 +3,17 @@ import { useQueue } from '../context/QueueContext.js';
 import { useProfileGallery } from '../context/ProfileGalleryContext.js';
 import { getRecentDownloads, clearRecentDownloads, RecentDownloadItem } from '../utils/recentHistory.js';
 import { parseInstagramUrl } from '../utils/urlValidator.js';
+import { universalPlatformRegistry } from '../utils/platformDetector.js';
 
 export interface UrlInputSectionProps {
-  onSwitchToYouTube?: () => void;
+  onSwitchToYouTube?: (url?: string) => void;
+  onSwitchToPinterest?: (url?: string) => void;
 }
 
-export const UrlInputSection: React.FC<UrlInputSectionProps> = ({ onSwitchToYouTube }) => {
+export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
+  onSwitchToYouTube,
+  onSwitchToPinterest
+}) => {
   const { addUrls, userAccessToken, setUserAccessToken, state } = useQueue();
   const { loadProfile, state: profileGalleryState } = useProfileGallery();
   const isSubmittingRef = useRef<boolean>(false);
@@ -37,12 +42,47 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({ onSwitchToYouT
     return null;
   }, [inputText]);
 
-  // Detect if user pasted YouTube links into the Instagram queue input
-  const hasYouTubeLink = React.useMemo(() => {
-    if (!inputText.trim()) return false;
-    const lines = inputText.split(/(?:\r?\n|,|\s)+/).filter(Boolean);
-    return lines.some((l) => l.includes('youtube.com') || l.includes('youtu.be'));
+  // Detect if user pasted YouTube or Pinterest links into the Instagram queue input
+  const { detectedYouTubeUrl, detectedPinterestUrl } = React.useMemo(() => {
+    if (!inputText.trim()) {
+      return { detectedYouTubeUrl: null as string | null, detectedPinterestUrl: null as string | null };
+    }
+    const lines = inputText.split(/(?:\r?\n|,|\s)+/).map((l) => l.trim()).filter(Boolean);
+    let ytUrl: string | null = null;
+    let pinUrl: string | null = null;
+
+    for (const l of lines) {
+      if (!ytUrl && (l.includes('youtube.com') || l.includes('youtu.be'))) {
+        ytUrl = l;
+      } else if (!pinUrl) {
+        const res = universalPlatformRegistry.detectPlatform(l);
+        if (res.platformId === 'pinterest' || l.includes('pinterest.') || l.includes('pin.it/')) {
+          pinUrl = l;
+        }
+      }
+    }
+
+    return { detectedYouTubeUrl: ytUrl, detectedPinterestUrl: pinUrl };
   }, [inputText]);
+
+  const hasYouTubeLink = Boolean(detectedYouTubeUrl);
+  const hasPinterestLink = Boolean(detectedPinterestUrl);
+
+  const handlePasteFromClipboard = async () => {
+    try {
+      if (navigator.clipboard?.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text && text.trim()) {
+          setInputText((prev) => (prev.trim() ? `${prev.trim()}\n${text.trim()}` : text.trim()));
+          textareaRef.current?.focus();
+          return;
+        }
+      }
+    } catch {
+      // Clipboard API may be blocked without permission
+    }
+    textareaRef.current?.focus();
+  };
 
   // Check if profile discovery is currently active for the same profile
   const isSameProfileLoading = Boolean(
@@ -349,41 +389,86 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({ onSwitchToYouT
             }}
           />
 
-          {/* Subtle "+ Add another link" action inside the same container positioned below entered text */}
+          {/* Subtle "+ Add another link" and quick Paste action inside the same container */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'flex-start',
-              borderTop: '1px solid rgba(255, 255, 255, 0.04)',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              borderTop: '1px solid var(--border-subtle)',
               paddingTop: '0.45rem'
             }}
           >
-            <button
-              type="button"
-              id="add-another-link-btn"
-              onClick={handleAddAnotherLink}
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: '0.15rem 0.35rem',
-                color: 'var(--text-muted)',
-                fontSize: '0.8rem',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                fontWeight: 500,
-                borderRadius: '4px',
-                transition: 'var(--transition)'
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--accent-cyan)')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
-              title="Insert a new line for another link"
-            >
-              <span style={{ fontSize: '0.95rem', fontWeight: 600, lineHeight: 1 }}>+</span>
-              <span>Add another link</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                id="add-another-link-btn"
+                onClick={handleAddAnotherLink}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: '0.15rem 0.35rem',
+                  color: 'var(--text-muted)',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontWeight: 500,
+                  borderRadius: '4px',
+                  transition: 'var(--transition)'
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--accent-cyan)')}
+                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                title="Insert a new line for another link"
+              >
+                <span style={{ fontSize: '0.95rem', fontWeight: 600, lineHeight: 1 }}>+</span>
+                <span>Add another link</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePasteFromClipboard}
+                data-testid="ig-paste-btn"
+                style={{
+                  background: 'var(--surface-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                  padding: '0.2rem 0.55rem',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  fontWeight: 600,
+                  borderRadius: '5px',
+                  transition: 'var(--transition)'
+                }}
+                title="Paste link(s) from clipboard"
+              >
+                <span>📋</span>
+                <span>Paste</span>
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              <span>Supports: Post · Reel · Album · Profile</span>
+              {detectedCount > 0 && (
+                <span
+                  style={{
+                    padding: '0.1rem 0.45rem',
+                    borderRadius: '10px',
+                    background: 'rgba(6, 182, 212, 0.12)',
+                    color: 'var(--accent-cyan)',
+                    fontWeight: 600
+                  }}
+                >
+                  {detectedCount} {detectedCount === 1 ? 'link' : 'links'}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -408,11 +493,42 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({ onSwitchToYouT
             {onSwitchToYouTube && (
               <button
                 type="button"
-                onClick={onSwitchToYouTube}
+                onClick={() => onSwitchToYouTube(detectedYouTubeUrl || undefined)}
                 className="btn btn-secondary"
                 style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem', borderColor: '#f87171', color: '#f87171' }}
               >
                 Switch to YouTube Workspace ↗
+              </button>
+            )}
+          </div>
+        )}
+
+        {hasPinterestLink && (
+          <div
+            style={{
+              padding: '0.65rem 0.9rem',
+              borderRadius: 'var(--radius-sm)',
+              background: 'rgba(225, 29, 72, 0.08)',
+              border: '1px solid rgba(225, 29, 72, 0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+              fontSize: '0.82rem',
+              color: 'var(--text-main)',
+              marginBottom: '1rem',
+              flexWrap: 'wrap'
+            }}
+          >
+            <span>📌 Detected Pinterest URL. Would you like to open it in the Pinterest Workspace?</span>
+            {onSwitchToPinterest && (
+              <button
+                type="button"
+                onClick={() => onSwitchToPinterest(detectedPinterestUrl || undefined)}
+                className="btn btn-secondary"
+                style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem', borderColor: '#fb7185', color: '#fb7185' }}
+              >
+                Switch to Pinterest Workspace ↗
               </button>
             )}
           </div>

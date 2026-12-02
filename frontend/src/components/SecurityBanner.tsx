@@ -1,8 +1,19 @@
 import React, { useState } from 'react';
 
-export const SecurityBanner: React.FC = () => {
+export interface SecurityBannerProps {
+  activeTab?: 'instagram' | 'youtube' | 'pinterest';
+}
+
+export const SecurityBanner: React.FC<SecurityBannerProps> = ({ activeTab = 'instagram' }) => {
   const [showPrivacyDetails, setShowPrivacyDetails] = useState(false);
   const [showAboutDetails, setShowAboutDetails] = useState(false);
+
+  const workspaceSubtitle =
+    activeTab === 'youtube'
+      ? 'Privacy-first YouTube metadata & thumbnail workspace'
+      : activeTab === 'pinterest'
+      ? 'Privacy-first public Pinterest pin & thumbnail workspace'
+      : 'Privacy-first queue for accessible public Instagram media';
 
   return (
     <footer
@@ -36,9 +47,9 @@ export const SecurityBanner: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <span style={{ fontSize: '1.2rem' }} aria-hidden="true">⚡</span>
           <div>
-            <strong style={{ color: 'var(--text-main)', fontSize: '0.95rem' }}>Snapora Media Queue</strong>
+            <strong style={{ color: 'var(--text-main)', fontSize: '0.95rem' }}>Snapora Universal Workspace</strong>
             <span style={{ margin: '0 0.5rem', color: 'var(--text-muted)' }}>·</span>
-            <span style={{ color: 'var(--text-secondary)' }}>Privacy-first queue for accessible public Instagram media</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{workspaceSubtitle}</span>
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { QueueJob } from '../types/queue.js';
 import { useQueue } from '../context/QueueContext.js';
 import { MediaGallery } from './MediaGallery.js';
@@ -9,9 +9,20 @@ interface JobItemProps {
 
 export const JobItem: React.FC<JobItemProps> = ({ job }) => {
   const { state, retryJob, removeJob } = useQueue();
+  const [copiedState, setCopiedState] = useState<'link' | 'caption' | null>(null);
   const isCoolingDown = Boolean(
     state.upstreamCooldownRemaining && state.upstreamCooldownRemaining > 0
   );
+
+  const handleCopy = async (text: string, type: 'link' | 'caption') => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedState(type);
+      setTimeout(() => setCopiedState(null), 1600);
+    } catch {
+      // Clipboard blocked
+    }
+  };
 
   const getStatusBadge = () => {
     switch (job.status) {
@@ -227,7 +238,27 @@ export const JobItem: React.FC<JobItemProps> = ({ job }) => {
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => handleCopy(job.normalizedUrl, 'link')}
+            className="btn btn-secondary btn-sm"
+            style={{ fontSize: '0.72rem', padding: '0.26rem 0.55rem' }}
+            title="Copy original link to clipboard"
+          >
+            {copiedState === 'link' ? '✓ Copied Link' : '🔗 Copy Link'}
+          </button>
+          {job.title && (
+            <button
+              type="button"
+              onClick={() => handleCopy(job.title || '', 'caption')}
+              className="btn btn-secondary btn-sm"
+              style={{ fontSize: '0.72rem', padding: '0.26rem 0.55rem' }}
+              title="Copy caption/title to clipboard"
+            >
+              {copiedState === 'caption' ? '✓ Copied Text' : '📝 Caption'}
+            </button>
+          )}
           {job.status === 'failed' && (
             <>
               {job.isAutoRetrying && (
