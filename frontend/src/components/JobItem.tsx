@@ -150,6 +150,10 @@ export const JobItem: React.FC<JobItemProps> = ({ job }) => {
       badgeText = '🌐 Public Web';
       badgeColor = '#38bdf8';
       badgeBg = 'rgba(56, 189, 248, 0.12)';
+    } else if (job.provider === 'redgifs' || job.platform === 'redgifs') {
+      badgeText = '🔴 RedGIFs HD';
+      badgeColor = '#fb7185';
+      badgeBg = 'rgba(244, 63, 94, 0.14)';
     }
 
     return (
@@ -170,6 +174,7 @@ export const JobItem: React.FC<JobItemProps> = ({ job }) => {
   };
 
   const getMediaKindLabel = () => {
+    if (job.platform === 'redgifs') return '🔴 RedGIFs Clip';
     if (job.mediaType === 'direct_media') return '🔗 Direct CDN';
     if (job.mediaType === 'reel') return '🎬 Reel';
     if (job.mediaType === 'tv') return '📺 IGTV';

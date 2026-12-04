@@ -116,7 +116,8 @@ describe('Modular Platform Detectors & UniversalPlatformRegistry', () => {
       expect(registry.getDetector('youtube')).toBeDefined();
       expect(registry.getDetector('pinterest')).toBeDefined();
       expect(registry.getDetector('tiktok')).toBeDefined();
-      expect(registry.listDetectors()).toHaveLength(4);
+      expect(registry.getDetector('redgifs')).toBeDefined();
+      expect(registry.listDetectors()).toHaveLength(5);
     });
 
     it('allows registering additional platform detectors dynamically', () => {
@@ -150,7 +151,7 @@ describe('Modular Platform Detectors & UniversalPlatformRegistry', () => {
 
       registry.registerDetector(mockDetector);
       expect(registry.getDetector('generic')).toBeDefined();
-      expect(registry.listDetectors()).toHaveLength(5);
+      expect(registry.listDetectors()).toHaveLength(6);
 
       const res = registry.detectPlatform('https://example.com/media/test');
       expect(res.matched).toBe(true);

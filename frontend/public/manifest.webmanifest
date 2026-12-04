@@ -1,7 +1,7 @@
 {
   "name": "Snapora — Universal Media Downloader & Discovery Workspace",
   "short_name": "Snapora",
-  "description": "Fast, private, open-source multi-platform media workspace supporting Instagram multi-URL queues & profiles, YouTube metadata/thumbnails, Pinterest pins, and TikTok public discovery.",
+  "description": "Fast, private, open-source multi-platform media downloader & workspace supporting Instagram, RedGIFs (HD default + multi-resolution), YouTube, Pinterest, and TikTok.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0b0f17",

@@ -4,23 +4,32 @@ import { JobItem } from './JobItem.js';
 
 type StatusFilter = 'all' | 'ready' | 'pending' | 'failed';
 
-export const QueueList: React.FC = () => {
+export interface QueueListProps {
+  platformFilter?: 'redgifs';
+}
+
+export const QueueList: React.FC<QueueListProps> = ({ platformFilter }) => {
   const { state } = useQueue();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const scopedJobs = useMemo(() => {
+    if (!platformFilter) return state.jobs;
+    return state.jobs.filter((j) => j.platform === platformFilter);
+  }, [state.jobs, platformFilter]);
+
   const counts = useMemo(() => {
-    const ready = state.jobs.filter((j) => j.status === 'ready' || j.status === 'preview_ready').length;
-    const pending = state.jobs.filter(
+    const ready = scopedJobs.filter((j) => j.status === 'ready' || j.status === 'preview_ready').length;
+    const pending = scopedJobs.filter(
       (j) => j.status === 'queued' || j.status === 'fetching' || j.status === 'validating'
     ).length;
-    const failed = state.jobs.filter((j) => j.status === 'failed').length;
-    return { all: state.jobs.length, ready, pending, failed };
-  }, [state.jobs]);
+    const failed = scopedJobs.filter((j) => j.status === 'failed').length;
+    return { all: scopedJobs.length, ready, pending, failed };
+  }, [scopedJobs]);
 
   const filteredJobs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return state.jobs.filter((job) => {
+    return scopedJobs.filter((job) => {
       if (statusFilter === 'ready' && job.status !== 'ready' && job.status !== 'preview_ready') {
         return false;
       }
@@ -43,9 +52,9 @@ export const QueueList: React.FC = () => {
       }
       return true;
     });
-  }, [state.jobs, statusFilter, searchQuery]);
+  }, [scopedJobs, statusFilter, searchQuery]);
 
-  if (state.jobs.length === 0) {
+  if (scopedJobs.length === 0) {
     return (
       <div
         className="glass-panel"
@@ -57,10 +66,12 @@ export const QueueList: React.FC = () => {
       >
         <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>📥</div>
         <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '0.4rem' }}>
-          Queue is Empty
+          {platformFilter === 'redgifs' ? 'RedGIFs Queue is Empty' : 'Queue is Empty'}
         </h3>
         <p style={{ fontSize: '0.85rem', maxWidth: '420px', margin: '0 auto', color: 'var(--text-muted)' }}>
-          Paste public Instagram post, Reel, or carousel links into the box above to begin sequential queue processing.
+          {platformFilter === 'redgifs'
+            ? 'Paste one or more public RedGIFs watch links into the box above to queue highest-resolution (HD) downloads.'
+            : 'Paste public Instagram post, Reel, or carousel links into the box above to begin sequential queue processing.'}
         </p>
       </div>
     );
@@ -68,7 +79,7 @@ export const QueueList: React.FC = () => {
 
   return (
     <div>
-      {state.jobs.length > 1 && (
+      {scopedJobs.length > 1 && (
         <div
           className="glass-panel"
           data-testid="queue-filter-bar"

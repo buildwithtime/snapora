@@ -33,7 +33,7 @@ export interface ZipResult {
  */
 export function validateClientMediaBytes(headerChunk: Uint8Array): {
   valid: boolean;
-  detectedType?: 'image/jpeg' | 'video/mp4' | 'image/webp' | 'image/png';
+  detectedType?: 'image/jpeg' | 'video/mp4' | 'image/webp' | 'image/png' | 'image/gif';
   error?: string;
 } {
   if (!headerChunk || headerChunk.length < 12) {
@@ -133,9 +133,22 @@ export function validateClientMediaBytes(headerChunk: Uint8Array): {
     return { valid: true, detectedType: 'image/webp' };
   }
 
+  // 6. GIF: GIF87a or GIF89a
+  const gifSig = String.fromCharCode(
+    headerChunk[0],
+    headerChunk[1],
+    headerChunk[2],
+    headerChunk[3],
+    headerChunk[4],
+    headerChunk[5]
+  );
+  if (gifSig === 'GIF87a' || gifSig === 'GIF89a') {
+    return { valid: true, detectedType: 'image/gif' };
+  }
+
   return {
     valid: false,
-    error: 'Binary signature does not match any supported media format (JPEG, MP4, WebP, PNG)'
+    error: 'Binary signature does not match any supported media format (JPEG, MP4, WebP, PNG, GIF)'
   };
 }
 
@@ -172,7 +185,8 @@ export async function fetchValidatedMediaBlob(
     (item.url.startsWith('https://scontent') ||
       item.url.includes('cdninstagram') ||
       item.url.includes('fbcdn.net') ||
-      item.url.includes('instagram.com'))
+      item.url.includes('instagram.com') ||
+      item.url.includes('redgifs.com'))
   ) {
     const downloadUrl = `${apiBaseUrl}/api/download?url=${encodeURIComponent(
       item.url

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { MediaItem, CarouselItem } from '../types/queue.js';
+import React, { useState, useMemo, useEffect } from 'react';
+import { MediaItem, CarouselItem, MediaResolutionOption } from '../types/queue.js';
 import { useQueue } from '../context/QueueContext.js';
 
 interface MediaCardProps {
@@ -22,14 +22,50 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   const { downloadMediaItem } = useQueue();
   const [imgError, setImgError] = useState(false);
 
+  const resolutions = useMemo<MediaResolutionOption[]>(
+    () => (Array.isArray(item.resolutions) ? item.resolutions : []),
+    [item.resolutions]
+  );
+
+  const defaultResolution = useMemo<MediaResolutionOption | null>(
+    () => resolutions.find((r) => r.isDefault) || resolutions[0] || null,
+    [resolutions]
+  );
+
+  const [selectedQuality, setSelectedQuality] = useState<string | null>(
+    defaultResolution ? defaultResolution.quality : null
+  );
+
+  useEffect(() => {
+    setSelectedQuality(defaultResolution ? defaultResolution.quality : null);
+  }, [defaultResolution]);
+
+  const activeResolution = useMemo<MediaResolutionOption | null>(
+    () => resolutions.find((r) => r.quality === selectedQuality) || defaultResolution,
+    [resolutions, selectedQuality, defaultResolution]
+  );
+
+  const activeUrl = activeResolution?.url || item.url;
+  const activeFilename = activeResolution?.filename || item.filename;
+  const activeType = activeResolution?.type || item.type;
+
   const previewSource = item.previewUrl || item.thumbnailUrl;
-  const isVideo = item.type === 'video';
-  const isDownloadable = item.downloadable !== false && Boolean(item.url);
+  const isVideo = activeType === 'video';
+  const isDownloadable = item.downloadable !== false && Boolean(activeUrl);
   const status = item.status || 'pending';
 
   const handleDownload = (e: React.MouseEvent) => {
     e.stopPropagation();
-    downloadMediaItem(jobId, item);
+    if (activeResolution) {
+      downloadMediaItem(jobId, {
+        ...item,
+        url: activeResolution.url,
+        filename: activeResolution.filename,
+        type: activeResolution.type
+      });
+    } else {
+      downloadMediaItem(jobId, item);
+    }
   };
 
   return (
@@ -116,7 +152,9 @@ export const MediaCard: React.FC<MediaCardProps> = ({
             )}
 
             <span style={{ color: 'var(--text-muted)' }}>
-              {item.width && item.height ? `${item.width} × ${item.height}` : ''}
+              {(activeResolution?.width ?? item.width) && (activeResolution?.height ?? item.height)
+                ? `${activeResolution?.width ?? item.width} × ${activeResolution?.height ?? item.height}`
+                : ''}
               {item.sizeBytes ? ` • ${(item.sizeBytes / (1024 * 1024)).toFixed(2)} MB` : ''}
             </span>
           </div>
@@ -132,10 +170,50 @@ export const MediaCard: React.FC<MediaCardProps> = ({
               whiteSpace: 'nowrap',
               fontFamily: 'monospace'
             }}
-            title={item.filename}
+            title={activeFilename}
           >
-            {item.filename}
+            {activeFilename}
           </div>
+
+          {resolutions.length > 1 && (
+            <div
+              data-testid="resolution-selector"
+              style={{
+                marginTop: '0.55rem',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '0.32rem',
+                alignItems: 'center'
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {resolutions.map((opt) => {
+                const isSelected = activeResolution?.quality === opt.quality;
+                return (
+                  <button
+                    key={opt.quality}
+                    type="button"
+                    data-testid={`resolution-option-${opt.quality}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedQuality(opt.quality);
+                    }}
+                    className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{
+                      fontSize: '0.68rem',
+                      padding: '0.18rem 0.5rem',
+                      borderRadius: '10px',
+                      fontWeight: isSelected ? 700 : 500
+                    }}
+                    title={opt.isDefault ? `${opt.label} (Default Best Quality)` : opt.label}
+                  >
+                    {opt.label}
+                    {opt.isDefault ? ' ★' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Preview-only notice */}
@@ -226,10 +304,16 @@ export const MediaCard: React.FC<MediaCardProps> = ({
               <button
                 type="button"
                 onClick={handleDownload}
+                data-testid="media-download-btn"
                 className="btn btn-primary btn-sm"
                 style={{ width: '100%', fontSize: '0.8rem', padding: '0.5rem', fontWeight: 600 }}
               >
-                ⬇️ <span>Download</span> {isVideo ? 'Video (MP4)' : 'Photo (JPG)'}
+                ⬇️ <span>Download</span>{' '}
+                {activeResolution
+                  ? activeResolution.label
+                  : isVideo
+                  ? 'Video (MP4)'
+                  : 'Photo (JPG)'}
               </button>
             )
           ) : (

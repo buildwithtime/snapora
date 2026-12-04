@@ -12,9 +12,10 @@ import { YouTubeWorkspace } from './features/youtube/YouTubeWorkspace.js';
 import { PinterestWorkspace } from './features/pinterest/PinterestWorkspace.js';
 import { TikTokWorkspace } from './features/tiktok/TikTokWorkspace.js';
 
-export type WorkspaceTab = 'instagram' | 'youtube' | 'pinterest' | 'tiktok';
+export type WorkspaceTab = 'instagram' | 'redgifs' | 'youtube' | 'pinterest' | 'tiktok';
 
 function resolveTabFromHash(hash: string): WorkspaceTab {
+  if (hash === '#redgifs') return 'redgifs';
   if (hash === '#youtube') return 'youtube';
   if (hash === '#pinterest') return 'pinterest';
   if (hash === '#tiktok') return 'tiktok';
@@ -78,6 +79,16 @@ export const App: React.FC = () => {
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === 'redgifs'}
+              onClick={() => switchTab('redgifs')}
+              className={`btn workspace-tab-btn ${activeTab === 'redgifs' ? 'btn-primary' : 'btn-secondary'}`}
+              data-testid="tab-redgifs"
+            >
+              🔴 RedGIFs Queue
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === 'youtube'}
               onClick={() => switchTab('youtube')}
               className={`btn workspace-tab-btn ${activeTab === 'youtube' ? 'btn-primary' : 'btn-secondary'}`}
@@ -111,15 +122,29 @@ export const App: React.FC = () => {
             {activeTab === 'instagram' ? (
               <>
                 <UrlInputSection
+                  workspaceMode="instagram"
                   onSwitchToYouTube={(url, autoResolve) => switchTab('youtube', url, autoResolve)}
                   onSwitchToPinterest={(url, autoResolve) => switchTab('pinterest', url, autoResolve)}
                   onSwitchToTikTok={(url, autoResolve) => switchTab('tiktok', url, autoResolve)}
+                  onSwitchToRedGifs={() => switchTab('redgifs')}
                 />
                 <ProfileGallery />
                 <StatsBar />
                 <QueueControls />
                 <QueueList />
               </>
+            ) : activeTab === 'redgifs' ? (
+              <div data-testid="redgifs-workspace">
+                <UrlInputSection
+                  workspaceMode="redgifs"
+                  onSwitchToYouTube={(url, autoResolve) => switchTab('youtube', url, autoResolve)}
+                  onSwitchToPinterest={(url, autoResolve) => switchTab('pinterest', url, autoResolve)}
+                  onSwitchToTikTok={(url, autoResolve) => switchTab('tiktok', url, autoResolve)}
+                />
+                <StatsBar />
+                <QueueControls />
+                <QueueList platformFilter="redgifs" />
+              </div>
             ) : activeTab === 'youtube' ? (
               <YouTubeWorkspace
                 initialUrl={handoffUrl}

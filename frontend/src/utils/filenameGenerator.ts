@@ -186,7 +186,7 @@ export function deriveMediaExtension(
 ): string {
   if (explicitExtension) {
     const clean = explicitExtension.replace(/^\.+/, '').toLowerCase();
-    if (['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov'].includes(clean)) {
+    if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'mov'].includes(clean)) {
       return clean === 'jpeg' ? 'jpg' : clean;
     }
   }
@@ -195,6 +195,9 @@ export function deriveMediaExtension(
     const lower = mediaType.toLowerCase();
     if (lower === 'video' || lower.includes('mp4') || lower.includes('video/')) {
       return 'mp4';
+    }
+    if (lower.includes('gif')) {
+      return 'gif';
     }
     if (lower.includes('webp')) {
       return 'webp';
@@ -211,7 +214,7 @@ export function deriveMediaExtension(
     const match = originalFilename.match(/\.([a-zA-Z0-9]+)$/);
     if (match) {
       const ext = match[1].toLowerCase();
-      if (['jpg', 'jpeg', 'png', 'webp', 'mp4'].includes(ext)) {
+      if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4'].includes(ext)) {
         return ext === 'jpeg' ? 'jpg' : ext;
       }
     }
