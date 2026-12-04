@@ -19,6 +19,8 @@ function sanitizeFilename(raw?: string, detectedType?: string): string {
     if (detectedType === 'video/mp4') return 'snapora_media.mp4';
     if (detectedType === 'image/jpeg') return 'snapora_media.jpg';
     if (detectedType === 'image/webp') return 'snapora_media.webp';
+    if (detectedType === 'image/gif') return 'snapora_media.gif';
+    if (detectedType === 'image/png') return 'snapora_media.png';
     return 'snapora_media.bin';
   }
 
@@ -28,11 +30,15 @@ function sanitizeFilename(raw?: string, detectedType?: string): string {
 
   // Ensure file extension matches verified binary signature
   if (detectedType === 'video/mp4') {
-    clean = clean.replace(/\.(jpg|jpeg|webp|bin)$/i, '') + (clean.toLowerCase().endsWith('.mp4') ? '' : '.mp4');
+    clean = clean.replace(/\.(jpg|jpeg|webp|gif|png|bin)$/i, '') + (clean.toLowerCase().endsWith('.mp4') ? '' : '.mp4');
   } else if (detectedType === 'image/jpeg') {
-    clean = clean.replace(/\.(mp4|webp|bin)$/i, '') + (clean.toLowerCase().endsWith('.jpg') || clean.toLowerCase().endsWith('.jpeg') ? '' : '.jpg');
+    clean = clean.replace(/\.(mp4|webp|gif|png|bin)$/i, '') + (clean.toLowerCase().endsWith('.jpg') || clean.toLowerCase().endsWith('.jpeg') ? '' : '.jpg');
   } else if (detectedType === 'image/webp') {
-    clean = clean.replace(/\.(mp4|jpg|jpeg|bin)$/i, '') + (clean.toLowerCase().endsWith('.webp') ? '' : '.webp');
+    clean = clean.replace(/\.(mp4|jpg|jpeg|gif|png|bin)$/i, '') + (clean.toLowerCase().endsWith('.webp') ? '' : '.webp');
+  } else if (detectedType === 'image/gif') {
+    clean = clean.replace(/\.(mp4|jpg|jpeg|webp|png|bin)$/i, '') + (clean.toLowerCase().endsWith('.gif') ? '' : '.gif');
+  } else if (detectedType === 'image/png') {
+    clean = clean.replace(/\.(mp4|jpg|jpeg|webp|gif|bin)$/i, '') + (clean.toLowerCase().endsWith('.png') ? '' : '.png');
   }
 
   return clean;
@@ -113,14 +119,16 @@ export async function downloadRoutes(app: FastifyInstance) {
       });
 
       // Execute connection-pinned safe HTTPS request (immune to DNS rebinding & redirect hijacking)
+      const isRedGifsCdn = hostClean === 'redgifs.com' || hostClean.endsWith('.redgifs.com');
       try {
         safeResponse = await safeHttpsRequest(url, {
           method: 'GET',
           headers: {
             'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             'Accept': '*/*',
             'Accept-Language': 'en-US,en;q=0.9',
+            ...(isRedGifsCdn ? { Referer: 'https://www.redgifs.com/', Origin: 'https://www.redgifs.com' } : {}),
             'Sec-Fetch-Dest': expectedType === 'video' ? 'video' : 'image',
             'Sec-Fetch-Mode': 'no-cors',
             'Sec-Fetch-Site': 'cross-site'

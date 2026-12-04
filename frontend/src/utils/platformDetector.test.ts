@@ -28,7 +28,11 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
       expect(tt).toBeDefined();
       expect(tt?.platformId).toBe('tiktok');
 
-      expect(registry.listDetectors()).toHaveLength(4);
+      const rg = registry.getDetector('redgifs');
+      expect(rg).toBeDefined();
+      expect(rg?.platformId).toBe('redgifs');
+
+      expect(registry.listDetectors()).toHaveLength(5);
     });
   });
 
@@ -230,7 +234,7 @@ describe('Universal Platform Detector & Registry (Frontend)', () => {
 
       registry.registerDetector(mockDetector);
       expect(registry.getDetector('facebook')).toBeDefined();
-      expect(registry.listDetectors()).toHaveLength(5);
+      expect(registry.listDetectors()).toHaveLength(6);
 
       const res = registry.detectPlatform('https://www.facebook.com/watch/?v=123456789');
       expect(res.matched).toBe(true);

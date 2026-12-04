@@ -6,6 +6,7 @@ export type PlatformId =
   | 'facebook'
   | 'tiktok'
   | 'pinterest'
+  | 'redgifs'
   | 'twitter'
   | 'generic';
 
@@ -38,6 +39,17 @@ export type ResolutionStatus =
   | 'unsupported_retrieval_method'
   | 'provider_error';
 
+export interface MediaResolutionOption {
+  quality: string;
+  label: string;
+  url: string;
+  type: 'image' | 'video';
+  filename: string;
+  width?: number;
+  height?: number;
+  isDefault?: boolean;
+}
+
 export interface MediaItem {
   id?: string;
   postId?: string;
@@ -53,6 +65,7 @@ export interface MediaItem {
   provider?: string;
   downloadable?: boolean;
   resolutionStatus?: ResolutionStatus;
+  resolutions?: MediaResolutionOption[];
   carouselPosition?: { index: number; total: number };
   status?: 'pending' | 'downloading' | 'completed' | 'failed';
   error?: string;
@@ -75,6 +88,7 @@ export interface CarouselItem {
   provider?: string;
   downloadable?: boolean;
   resolutionStatus?: ResolutionStatus;
+  resolutions?: MediaResolutionOption[];
   carouselPosition?: { index: number; total: number };
   status?: 'pending' | 'downloading' | 'completed' | 'failed';
   error?: string;

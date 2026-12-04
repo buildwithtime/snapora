@@ -1,6 +1,6 @@
 export interface MediaValidationResult {
   valid: boolean;
-  detectedType?: 'image/jpeg' | 'video/mp4' | 'image/webp' | 'unknown';
+  detectedType?: 'image/jpeg' | 'video/mp4' | 'image/webp' | 'image/gif' | 'image/png' | 'unknown';
   error?: string;
 }
 
@@ -95,6 +95,23 @@ export function validateMediaBytes(headerChunk: Uint8Array | Buffer): MediaValid
     return {
       valid: true,
       detectedType: 'image/webp'
+    };
+  }
+
+  // 5. Check GIF: GIF87a or GIF89a
+  const gifSig = bytes.subarray(0, 6).toString('latin1');
+  if (gifSig === 'GIF87a' || gifSig === 'GIF89a') {
+    return {
+      valid: true,
+      detectedType: 'image/gif'
+    };
+  }
+
+  // 6. Check PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return {
+      valid: true,
+      detectedType: 'image/png'
     };
   }
 

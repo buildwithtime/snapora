@@ -427,7 +427,8 @@ function applyStandardFilenames(
     return {
       ...m,
       filename,
-      takenAt: m.takenAt || takenAt
+      takenAt: m.takenAt || takenAt,
+      ...(m.resolutions ? { resolutions: m.resolutions } : {})
     };
   });
 
@@ -1013,7 +1014,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       let blob: Blob;
 
-      if (!isDemoMode && (currentItem.url.startsWith('https://scontent') || currentItem.url.includes('cdninstagram') || currentItem.url.includes('fbcdn.net') || currentItem.url.includes('instagram.com'))) {
+      if (!isDemoMode && (currentItem.url.startsWith('https://scontent') || currentItem.url.includes('cdninstagram') || currentItem.url.includes('fbcdn.net') || currentItem.url.includes('instagram.com') || currentItem.url.includes('redgifs.com'))) {
         let downloadUrl = `${apiBaseUrl}/api/download?url=${encodeURIComponent(currentItem.url)}&filename=${encodeURIComponent(currentItem.filename)}&expectedType=${encodeURIComponent(currentItem.type)}`;
         let response = await fetch(downloadUrl);
 

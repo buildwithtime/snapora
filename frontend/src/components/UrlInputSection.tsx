@@ -6,17 +6,21 @@ import { parseInstagramUrl } from '../utils/urlValidator.js';
 import { universalPlatformRegistry } from '../utils/platformDetector.js';
 
 export interface UrlInputSectionProps {
+  workspaceMode?: 'instagram' | 'redgifs';
   onSwitchToYouTube?: (url?: string, autoResolve?: boolean) => void;
   onSwitchToPinterest?: (url?: string, autoResolve?: boolean) => void;
   onSwitchToTikTok?: (url?: string, autoResolve?: boolean) => void;
+  onSwitchToRedGifs?: () => void;
 }
 
 const AUTO_ROUTE_STORAGE_KEY = 'snapora_auto_route';
 
 export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
+  workspaceMode = 'instagram',
   onSwitchToYouTube,
   onSwitchToPinterest,
-  onSwitchToTikTok
+  onSwitchToTikTok,
+  onSwitchToRedGifs
 }) => {
   const { addUrls, userAccessToken, setUserAccessToken, state } = useQueue();
   const { loadProfile, state: profileGalleryState } = useProfileGallery();
@@ -67,19 +71,21 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
     return null;
   }, [inputText]);
 
-  // Detect if user pasted YouTube, Pinterest, or TikTok links into the Instagram queue input
-  const { detectedYouTubeUrl, detectedPinterestUrl, detectedTikTokUrl } = React.useMemo(() => {
+  // Detect if user pasted YouTube, Pinterest, TikTok, or RedGIFs links into the queue input
+  const { detectedYouTubeUrl, detectedPinterestUrl, detectedTikTokUrl, detectedRedGifsCount } = React.useMemo(() => {
     if (!inputText.trim()) {
       return {
         detectedYouTubeUrl: null as string | null,
         detectedPinterestUrl: null as string | null,
-        detectedTikTokUrl: null as string | null
+        detectedTikTokUrl: null as string | null,
+        detectedRedGifsCount: 0
       };
     }
     const lines = inputText.split(/(?:\r?\n|,|\s)+/).map((l) => l.trim()).filter(Boolean);
     const ytLines: string[] = [];
     const pinLines: string[] = [];
     const ttLines: string[] = [];
+    let redGifsCount = 0;
 
     for (const l of lines) {
       const res = universalPlatformRegistry.detectPlatform(l);
@@ -89,19 +95,23 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
         pinLines.push(l);
       } else if (res.platformId === 'tiktok' || l.includes('tiktok.com')) {
         ttLines.push(l);
+      } else if (res.platformId === 'redgifs' || l.includes('redgifs.com') || l.includes('gifdeliverynetwork.com')) {
+        redGifsCount++;
       }
     }
 
     return {
       detectedYouTubeUrl: ytLines.length > 0 ? ytLines.join('\n') : null,
       detectedPinterestUrl: pinLines.length > 0 ? pinLines.join('\n') : null,
-      detectedTikTokUrl: ttLines.length > 0 ? ttLines.join('\n') : null
+      detectedTikTokUrl: ttLines.length > 0 ? ttLines.join('\n') : null,
+      detectedRedGifsCount: redGifsCount
     };
   }, [inputText]);
 
   const hasYouTubeLink = Boolean(detectedYouTubeUrl);
   const hasPinterestLink = Boolean(detectedPinterestUrl);
   const hasTikTokLink = Boolean(detectedTikTokUrl);
+  const hasRedGifsLink = detectedRedGifsCount > 0;
 
   const handlePasteFromClipboard = async () => {
     try {
@@ -270,7 +280,10 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
         setInputText('');
       } else if (result.invalidCount > 0) {
         setFeedback({
-          message: 'No valid Instagram URLs recognized. Expected format: instagram.com/p/..., /reel/..., or /username/',
+          message:
+            workspaceMode === 'redgifs'
+              ? 'No valid RedGIFs URLs recognized. Expected format: https://www.redgifs.com/watch/<id> or /ifr/<id>'
+              : 'No valid Instagram or RedGIFs URLs recognized. Expected format: instagram.com/p/..., /reel/..., or redgifs.com/watch/...',
           type: 'error'
         });
       }
@@ -314,10 +327,12 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
                 marginBottom: '0.35rem'
               }}
             >
-              Instagram Media Downloader
+              {workspaceMode === 'redgifs' ? 'RedGIFs Multi-Link Downloader' : 'Instagram Media Downloader'}
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', margin: 0 }}>
-              Paste your Instagram link below to get photos and videos.
+              {workspaceMode === 'redgifs'
+                ? 'Paste RedGIFs link(s) below — downloads highest resolution (HD) by default with SD/Silent/GIF options.'
+                : 'Paste your Instagram or RedGIFs link(s) below to get photos and videos.'}
             </p>
           </div>
 
@@ -429,9 +444,13 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
                 handleSubmit(e);
               }
             }}
-            placeholder="Paste your Instagram link here..."
+            placeholder={
+              workspaceMode === 'redgifs'
+                ? 'Paste your RedGIFs link(s) here (one per line for multi-link download)...'
+                : 'Paste your Instagram link here...'
+            }
             rows={2}
-            aria-label="Instagram link to download"
+            aria-label={workspaceMode === 'redgifs' ? 'RedGIFs link to download' : 'Instagram link to download'}
             style={{
               width: '100%',
               background: 'transparent',
@@ -539,7 +558,11 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              <span>Supports: Post · Reel · Album · Profile</span>
+              <span>
+                {workspaceMode === 'redgifs'
+                  ? 'Supports: Watch · v3 · Iframe · HD Best Default'
+                  : 'Supports: Post · Reel · Album · Profile · RedGIFs'}
+              </span>
               {detectedCount > 0 && (
                 <span
                   style={{
@@ -556,6 +579,40 @@ export const UrlInputSection: React.FC<UrlInputSectionProps> = ({
             </div>
           </div>
         </div>
+
+        {hasRedGifsLink && workspaceMode === 'instagram' && (
+          <div
+            data-testid="redgifs-inline-notice"
+            style={{
+              padding: '0.6rem 0.9rem',
+              borderRadius: 'var(--radius-sm)',
+              background: 'rgba(244, 63, 94, 0.08)',
+              border: '1px solid rgba(244, 63, 94, 0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+              fontSize: '0.82rem',
+              color: 'var(--text-main)',
+              marginBottom: '1rem',
+              flexWrap: 'wrap'
+            }}
+          >
+            <span>
+              🔴 Detected {detectedRedGifsCount} RedGIFs {detectedRedGifsCount === 1 ? 'clip' : 'clips'} — click <strong>Fetch Media</strong> to queue directly at highest resolution (HD), with alternative resolution options on every card.
+            </span>
+            {onSwitchToRedGifs && (
+              <button
+                type="button"
+                onClick={onSwitchToRedGifs}
+                className="btn btn-secondary"
+                style={{ fontSize: '0.76rem', padding: '0.25rem 0.65rem', borderColor: '#fb7185', color: '#fb7185' }}
+              >
+                Open RedGIFs Tab ↗
+              </button>
+            )}
+          </div>
+        )}
 
         {hasYouTubeLink && (
           <div

@@ -881,6 +881,172 @@ export class TikTokPlatformDetector implements IPlatformDetector {
 
 export const tiktokPlatformDetector = new TikTokPlatformDetector();
 
+// ==========================================
+// 5. REDGIFS PLATFORM DETECTOR
+// ==========================================
+
+export const EXACT_ALLOWED_REDGIFS_WEB_HOSTS = new Set([
+  'redgifs.com',
+  'www.redgifs.com',
+  'v3.redgifs.com',
+  'gifdeliverynetwork.com',
+  'www.gifdeliverynetwork.com'
+]);
+
+export const REDGIFS_CDN_HOST_REGEX = /^(media|thumbs\d*|files|cdn\d*|userpic)\.redgifs\.com$/;
+export const REDGIFS_ID_REGEX = /^[a-zA-Z0-9_-]{3,80}$/;
+
+export function isAllowedRedGifsHost(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/\.+$/, '');
+  return EXACT_ALLOWED_REDGIFS_WEB_HOSTS.has(clean) || REDGIFS_CDN_HOST_REGEX.test(clean);
+}
+
+export function isRedGifsCdnDownloadHost(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/\.+$/, '');
+  return REDGIFS_CDN_HOST_REGEX.test(clean);
+}
+
+export class RedGifsPlatformDetector implements IPlatformDetector {
+  readonly platformId: PlatformId = 'redgifs';
+  readonly name = 'RedGIFs';
+  readonly supportedHostnames: ReadonlyArray<string> = Array.from(EXACT_ALLOWED_REDGIFS_WEB_HOSTS);
+
+  private readonly allowedDownloadRules: Array<string | RegExp> = [REDGIFS_CDN_HOST_REGEX];
+
+  matches(url: URL): boolean {
+    return isAllowedRedGifsHost(url.hostname);
+  }
+
+  detect(rawUrl: string, parsedUrl: URL): PlatformDetectResult {
+    if (parsedUrl.protocol !== 'https:') {
+      return {
+        matched: true,
+        platformId: 'redgifs',
+        error: 'Only HTTPS RedGIFs URLs are permitted'
+      };
+    }
+
+    if (parsedUrl.username || parsedUrl.password) {
+      return {
+        matched: true,
+        platformId: 'redgifs',
+        error: 'Embedded authentication credentials are not permitted'
+      };
+    }
+
+    if (parsedUrl.port && parsedUrl.port !== '443') {
+      return {
+        matched: true,
+        platformId: 'redgifs',
+        error: 'Non-standard ports are prohibited'
+      };
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase().replace(/\.+$/, '');
+    const cleanPath = parsedUrl.pathname.replace(/\/+$/, '') || '/';
+
+    if (isRedGifsCdnDownloadHost(hostname)) {
+      const filePart = cleanPath.split('/').filter(Boolean).pop() || '';
+      const stripped = filePart
+        .replace(/\.(mp4|gif|jpg|jpeg|png|webp)$/i, '')
+        .replace(/-(mobile|silent|large|poster|thumb)$/i, '');
+      if (!stripped || !REDGIFS_ID_REGEX.test(stripped)) {
+        return {
+          matched: true,
+          platformId: 'redgifs',
+          error: 'Could not extract a valid RedGIFs clip ID from CDN URL.'
+        };
+      }
+      const gifId = stripped.toLowerCase();
+      return {
+        matched: true,
+        platformId: 'redgifs',
+        info: {
+          platformId: 'redgifs',
+          contentType: 'video',
+          canonicalUrl: `https://www.redgifs.com/watch/${gifId}`,
+          originalUrl: rawUrl,
+          shortcode: gifId,
+          contentId: gifId
+        }
+      };
+    }
+
+    if (hostname === 'gifdeliverynetwork.com' || hostname === 'www.gifdeliverynetwork.com') {
+      const slug = cleanPath.replace(/^\/+/, '');
+      if (!slug || slug.includes('/') || !REDGIFS_ID_REGEX.test(slug)) {
+        return {
+          matched: true,
+          platformId: 'redgifs',
+          error: 'Invalid gifdeliverynetwork RedGIFs URL format.'
+        };
+      }
+      const gifId = slug.toLowerCase();
+      return {
+        matched: true,
+        platformId: 'redgifs',
+        info: {
+          platformId: 'redgifs',
+          contentType: 'video',
+          canonicalUrl: `https://www.redgifs.com/watch/${gifId}`,
+          originalUrl: rawUrl,
+          shortcode: gifId,
+          contentId: gifId
+        }
+      };
+    }
+
+    const match = cleanPath.match(/^\/(?:watch|ifr|i|gifs\/detail)\/([a-zA-Z0-9_-]+)(?:\/.*)?$/);
+    if (match) {
+      const rawId = match[1];
+      if (!REDGIFS_ID_REGEX.test(rawId)) {
+        return {
+          matched: true,
+          platformId: 'redgifs',
+          error: `Invalid RedGIFs identifier '${rawId}'.`
+        };
+      }
+      const gifId = rawId.toLowerCase();
+      return {
+        matched: true,
+        platformId: 'redgifs',
+        info: {
+          platformId: 'redgifs',
+          contentType: 'video',
+          canonicalUrl: `https://www.redgifs.com/watch/${gifId}`,
+          originalUrl: rawUrl,
+          shortcode: gifId,
+          contentId: gifId
+        }
+      };
+    }
+
+    if (cleanPath.startsWith('/users/')) {
+      return {
+        matched: true,
+        platformId: 'redgifs',
+        error: 'RedGIFs user profile pages are not supported in the link queue. Please provide direct /watch/<id> clip links.'
+      };
+    }
+
+    return {
+      matched: true,
+      platformId: 'redgifs',
+      error: 'Unrecognized RedGIFs URL format. Expected https://www.redgifs.com/watch/<id> or /ifr/<id>.'
+    };
+  }
+
+  isAllowedDownloadHost(hostname: string): boolean {
+    return isRedGifsCdnDownloadHost(hostname);
+  }
+
+  getAllowedDownloadHosts(): Array<string | RegExp> {
+    return [...this.allowedDownloadRules];
+  }
+}
+
+export const redGifsPlatformDetector = new RedGifsPlatformDetector();
+
 export class UniversalPlatformRegistry {
   private detectors: Map<PlatformId, IPlatformDetector> = new Map();
 
@@ -889,6 +1055,7 @@ export class UniversalPlatformRegistry {
     this.registerDetector(new YouTubePlatformDetector());
     this.registerDetector(new PinterestPlatformDetector());
     this.registerDetector(new TikTokPlatformDetector());
+    this.registerDetector(new RedGifsPlatformDetector());
   }
 
   registerDetector(detector: IPlatformDetector): void {
