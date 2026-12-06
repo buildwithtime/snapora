@@ -714,5 +714,120 @@ describe('PublicWebMediaProvider Suite', () => {
         expect(res.status).toBe('authentication_required');
       }
     });
+
+    it('classifies age-restricted xig_polaris_media with if_not_gated_logged_out: null as LOGIN_WALL_ENCOUNTERED when embed is unavailable', async () => {
+      const gatedPolarisJson = JSON.stringify({
+        xig_polaris_media: {
+          __typename: 'XIGPolarisVideoMedia',
+          pk: '3982552239805104406',
+          code: 'DdE3ilhBQEW',
+          if_not_gated_logged_out: null,
+          gating_ruling: {
+            gating_type: 3,
+            title: 'Age-restricted content',
+            description: 'This content is age-restricted based on your age or account settings.'
+          }
+        }
+      });
+
+      const gatedHtml = `<!DOCTYPE html><html><head>
+        <meta property="og:image" content="https://scontent.cdninstagram.com/v/cover.jpg?oh=1&amp;oe=2" />
+        <script type="application/json" data-sjs>${gatedPolarisJson}</script>
+      </head><body></body></html>`;
+
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockImplementation(async (url) => {
+        if (url.includes('/embed/')) {
+          return {
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            stream: Readable.from(['<div class="EmbedBrokenMedia">The link to this photo or video may be broken</div>']) as any,
+            finalUrl: url
+          };
+        }
+        return {
+          statusCode: 200,
+          headers: { 'content-type': 'text/html' },
+          stream: Readable.from([gatedHtml]) as any,
+          finalUrl: url
+        };
+      });
+
+      const res = await provider.resolve('https://www.instagram.com/reel/DdE3ilhBQEW/', 'DdE3ilhBQEW');
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.status).toBe('authentication_required');
+        expect(res.error.code).toBe('LOGIN_WALL_ENCOUNTERED');
+        expect(res.error.message).toContain('Age-restricted content');
+      }
+    });
+
+    it('attempts embed fallback when Reel page only has og:image thumbnail and recovers embed media', async () => {
+      const reelOgOnlyHtml = `<!DOCTYPE html><html><head>
+        <meta property="og:title" content="creator on Instagram" />
+        <meta property="og:image" content="https://scontent.cdninstagram.com/v/reel_thumb.jpg?oh=1&amp;oe=2" />
+      </head><body></body></html>`;
+
+      const embedHtml = `<!DOCTYPE html><html><body>
+        <span class="UsernameText">creator</span>
+        <img class="EmbeddedMediaImage" src="https://scontent.cdninstagram.com/v/recovered_embed.jpg?oh=1&amp;oe=2" alt="Instagram post" />
+      </body></html>`;
+
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockImplementation(async (url) => {
+        if (url.includes('/embed/')) {
+          return {
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            stream: Readable.from([embedHtml]) as any,
+            finalUrl: url
+          };
+        }
+        return {
+          statusCode: 200,
+          headers: { 'content-type': 'text/html' },
+          stream: Readable.from([reelOgOnlyHtml]) as any,
+          finalUrl: url
+        };
+      });
+
+      const res = await provider.resolve('https://www.instagram.com/reel/DfTCx7_xbrH/', 'DfTCx7_xbrH');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.status).toBe('media_download_available');
+        expect(res.downloadAvailable).toBe(true);
+        expect(res.media![0].url).toBe('https://scontent.cdninstagram.com/v/recovered_embed.jpg?oh=1&oe=2');
+      }
+    });
+
+    it('falls back to live_preview_retrieved when ungated Reel page has only og:image and embed is unavailable', async () => {
+      const reelOgOnlyHtml = `<!DOCTYPE html><html><head>
+        <meta property="og:title" content="creator on Instagram" />
+        <meta property="og:image" content="https://scontent.cdninstagram.com/v/reel_thumb.jpg?oh=1&amp;oe=2" />
+      </head><body></body></html>`;
+
+      vi.spyOn(ssrfClient, 'safeHttpsRequest').mockImplementation(async (url) => {
+        if (url.includes('/embed/')) {
+          return {
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            stream: Readable.from(['<div class="EmbedBrokenMedia">Broken</div>']) as any,
+            finalUrl: url
+          };
+        }
+        return {
+          statusCode: 200,
+          headers: { 'content-type': 'text/html' },
+          stream: Readable.from([reelOgOnlyHtml]) as any,
+          finalUrl: url
+        };
+      });
+
+      const res = await provider.resolve('https://www.instagram.com/reel/DfTCx7_xbrH/', 'DfTCx7_xbrH');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.status).toBe('live_preview_retrieved');
+        expect(res.downloadAvailable).toBe(false);
+        expect(res.media![0].previewUrl).toBe('https://scontent.cdninstagram.com/v/reel_thumb.jpg?oh=1&oe=2');
+      }
+    });
   });
 });

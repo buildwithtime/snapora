@@ -287,15 +287,14 @@ export class PublicWebMediaProvider implements IMediaProvider {
     signal?: AbortSignal
   ): Promise<ResolveResult> {
     let mediaNode: any = null;
+    let gatingRuling: { title?: string; description?: string; gating_type?: number } | null = null;
     let title: string | undefined = undefined;
     let author: string | undefined = undefined;
 
     // 1. Scan for embedded Polaris / ScheduledServerJS script tags
     const scriptRegex = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
     let m: RegExpExecArray | null;
-    let scriptCount = 0;
     while ((m = scriptRegex.exec(html)) !== null) {
-      scriptCount++;
       const content = m[1];
       if (
         content.includes('PolarisLoggedOut') ||
@@ -307,6 +306,9 @@ export class PublicWebMediaProvider implements IMediaProvider {
         try {
           const parsed = JSON.parse(content.trim());
           mediaNode = this.findMediaNodeInObject(parsed);
+          if (!gatingRuling) {
+            gatingRuling = this.findGatingRulingInObject(parsed);
+          }
           if (mediaNode) {
             break;
           }
@@ -472,7 +474,8 @@ export class PublicWebMediaProvider implements IMediaProvider {
       }
     }
 
-    // Fallback: Extract from OpenGraph tags if scripts were not populated
+    // Fallback: Extract from OpenGraph tags if scripts were not populated with usable media
+    let ogPreviewResult: ResolveResult | null = null;
     if (ogImageMatch || ogVideoMatch) {
       const isReel = canonicalUrl.includes('/reel/') || canonicalUrl.includes('/tv/');
       const hasVideo = Boolean(ogVideoMatch);
@@ -482,14 +485,14 @@ export class PublicWebMediaProvider implements IMediaProvider {
       const imageUrl = ogImageMatch ? this.cleanUrl(ogImageMatch[1]) : undefined;
       const downloadUrl = isVideo ? videoUrl : imageUrl;
       const previewUrl = imageUrl || videoUrl;
-      const isDownloadable = Boolean(downloadUrl);
+      const isDownloadable = Boolean(downloadUrl) && !gatingRuling;
       const ext = isVideo ? (isDownloadable ? 'mp4' : 'jpg') : 'jpg';
 
       const singleItem: MediaItem = {
         id: shortcode,
         postId: shortcode,
         type: isVideo ? 'video' : 'image',
-        url: downloadUrl,
+        url: isDownloadable ? downloadUrl : undefined,
         previewUrl,
         thumbnailUrl: previewUrl,
         filename: `${shortcode}.${ext}`,
@@ -498,7 +501,7 @@ export class PublicWebMediaProvider implements IMediaProvider {
         resolutionStatus: isDownloadable ? 'media_download_available' : 'preview_unavailable'
       };
 
-      return {
+      const candidateResult: ResolveResult = {
         ok: true,
         status: isDownloadable ? 'media_download_available' : 'live_preview_retrieved',
         provider: this.id,
@@ -518,12 +521,37 @@ export class PublicWebMediaProvider implements IMediaProvider {
         downloadAvailable: isDownloadable,
         disclaimer: !isDownloadable && isVideo ? 'Video stream is unavailable in public web metadata; displaying thumbnail preview only.' : undefined
       };
+
+      if (isDownloadable) {
+        return candidateResult;
+      }
+      ogPreviewResult = candidateResult;
     }
 
-    // If structured extraction and OpenGraph tags yielded nothing, attempt embed fallback
+    // If structured extraction yielded no downloadable stream, attempt embed fallback before failing or returning preview-only
     const embedResult = await this.fetchAndParseEmbed(shortcode, canonicalUrl, signal);
     if (embedResult) {
       return embedResult;
+    }
+
+    if (gatingRuling) {
+      const gatingDetails = [gatingRuling.title, gatingRuling.description].filter(Boolean).join(': ');
+      return {
+        ok: false,
+        status: 'authentication_required',
+        provider: this.id,
+        shortcode,
+        error: {
+          code: 'LOGIN_WALL_ENCOUNTERED',
+          message: gatingDetails
+            ? `Instagram gated this post (${gatingDetails}) and requires account login to view.`
+            : 'Instagram gated this post and requires account authorization to view.'
+        }
+      };
+    }
+
+    if (ogPreviewResult) {
+      return ogPreviewResult;
     }
 
     const isClientShell =
@@ -673,18 +701,48 @@ export class PublicWebMediaProvider implements IMediaProvider {
     };
   }
 
+  private hasUsablePolarisMedia(polaris: any): boolean {
+    if (!polaris || typeof polaris !== 'object') return false;
+    return Boolean(
+      (Array.isArray(polaris.carousel_media) && polaris.carousel_media.length > 0) ||
+      (Array.isArray(polaris.video_versions) && polaris.video_versions.length > 0) ||
+      (Array.isArray(polaris.image_versions2?.candidates) && polaris.image_versions2.candidates.length > 0) ||
+      polaris.display_url ||
+      polaris.display_uri ||
+      polaris.video_url
+    );
+  }
+
+  private findGatingRulingInObject(obj: any): { title?: string; description?: string; gating_type?: number } | null {
+    if (!obj || typeof obj !== 'object') return null;
+    if (obj.xig_polaris_media?.gating_ruling && !obj.xig_polaris_media.if_not_gated_logged_out) {
+      return obj.xig_polaris_media.gating_ruling;
+    }
+    for (const v of Object.values(obj)) {
+      const found = this.findGatingRulingInObject(v);
+      if (found) return found;
+    }
+    return null;
+  }
+
   private findMediaNodeInObject(obj: any): any {
     if (!obj || typeof obj !== 'object') return null;
 
     if (obj.xig_polaris_media) {
       const polaris = obj.xig_polaris_media;
       if (polaris.if_not_gated_logged_out) {
-        return {
+        const merged = {
           ...polaris,
           ...polaris.if_not_gated_logged_out
         };
+        if (this.hasUsablePolarisMedia(merged)) {
+          return merged;
+        }
       }
-      return polaris;
+      if (this.hasUsablePolarisMedia(polaris)) {
+        return polaris;
+      }
+      return null;
     }
     if (obj.xdt_api__v1__media__shortcode__web_info?.items?.[0]) {
       return obj.xdt_api__v1__media__shortcode__web_info.items[0];
