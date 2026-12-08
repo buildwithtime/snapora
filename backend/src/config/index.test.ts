@@ -168,6 +168,19 @@ describe('CORS Origin Resolution Suite', () => {
       'https://user-snapora.hf.space'
     ]);
   });
+
+  it('automatically appends Vercel deployment and production HTTPS origins in production', () => {
+    const origins = resolveCorsOrigin('production', undefined, undefined, [
+      undefined,
+      'snapora-git-main.vercel.app',
+      'snapora.vercel.app'
+    ]);
+    expect(origins).toEqual([
+      DEFAULT_PRODUCTION_ORIGIN,
+      'https://snapora-git-main.vercel.app',
+      'https://snapora.vercel.app'
+    ]);
+  });
 });
 
 describe('Origin Sanitization Unit Suite', () => {

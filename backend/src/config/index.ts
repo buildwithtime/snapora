@@ -64,7 +64,7 @@ export function resolveCorsOrigin(
   nodeEnv: string,
   corsOriginEnv?: string,
   previewOriginsEnv?: string,
-  spaceHostEnv?: string
+  extraHostEnvs?: string | Array<string | undefined>
 ): string[] | boolean {
   const isProd = nodeEnv === 'production';
 
@@ -76,10 +76,17 @@ export function resolveCorsOrigin(
       .filter((origin): origin is string => origin !== null);
   };
 
-  const rawSpaceHost = spaceHostEnv?.trim();
-  const spaceOrigin = rawSpaceHost
-    ? sanitizeOrigin(rawSpaceHost.includes('://') ? rawSpaceHost : `https://${rawSpaceHost}`, isProd)
-    : null;
+  const hostList = Array.isArray(extraHostEnvs)
+    ? extraHostEnvs
+    : extraHostEnvs
+    ? [extraHostEnvs]
+    : [];
+
+  const platformOrigins = hostList
+    .map((h) => h?.trim())
+    .filter((h): h is string => Boolean(h))
+    .map((h) => sanitizeOrigin(h.includes('://') ? h : `https://${h}`, isProd))
+    .filter((origin): origin is string => origin !== null);
 
   if (corsOriginEnv) {
     const rawTrimmed = corsOriginEnv.trim();
@@ -88,19 +95,17 @@ export function resolveCorsOrigin(
     }
     const origins = parseOrigins(corsOriginEnv);
     const previewOrigins = parseOrigins(previewOriginsEnv);
-    const combined = Array.from(
-      new Set([...origins, ...previewOrigins, ...(spaceOrigin ? [spaceOrigin] : [])])
-    );
+    const combined = Array.from(new Set([...origins, ...previewOrigins, ...platformOrigins]));
     if (combined.length > 0) {
       return combined;
     }
     // If all configured origins were invalid or rejected wildcards in production,
     // fallback safely to canonical production origin.
-    return Array.from(new Set([DEFAULT_PRODUCTION_ORIGIN, ...(spaceOrigin ? [spaceOrigin] : [])]));
+    return Array.from(new Set([DEFAULT_PRODUCTION_ORIGIN, ...platformOrigins]));
   }
 
   if (isProd) {
-    const prodOrigins = [DEFAULT_PRODUCTION_ORIGIN, ...(spaceOrigin ? [spaceOrigin] : [])];
+    const prodOrigins = [DEFAULT_PRODUCTION_ORIGIN, ...platformOrigins];
     const previewOrigins = parseOrigins(previewOriginsEnv);
     return Array.from(new Set([...prodOrigins, ...previewOrigins]));
   }
@@ -123,7 +128,12 @@ export const config: AppConfig = {
     process.env.NODE_ENV || 'development',
     process.env.CORS_ORIGIN,
     process.env.CORS_PREVIEW_ORIGINS,
-    process.env.SPACE_HOST
+    [
+      process.env.SPACE_HOST,
+      process.env.VERCEL_URL,
+      process.env.VERCEL_BRANCH_URL,
+      process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ]
   ),
   defaultProvider: (process.env.DEFAULT_PROVIDER as 'mock' | 'oembed' | 'public' | 'authorized' | 'direct') || 'public',
   instagramAppId: process.env.INSTAGRAM_APP_ID?.trim() || undefined,
