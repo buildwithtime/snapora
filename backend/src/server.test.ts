@@ -700,5 +700,30 @@ describe('Snapora Backend API & Security Suite', () => {
         process.env.NODE_ENV = prevEnv;
       }
     });
+
+    it('uses frame-ancestors CSP instead of X-Frame-Options: SAMEORIGIN when SPACE_HOST is set', async () => {
+      const prevSpaceHost = process.env.SPACE_HOST;
+      process.env.SPACE_HOST = 'user-snapora.hf.space';
+      try {
+        const hfApp = await buildServer({
+          provider: new MockProvider(),
+          enableRateLimit: false
+        });
+        await hfApp.ready();
+
+        const res = await hfApp.inject({ method: 'GET', url: '/health' });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers['x-frame-options']).toBeUndefined();
+        expect(res.headers['content-security-policy']).toContain('https://huggingface.co');
+
+        await hfApp.close();
+      } finally {
+        if (prevSpaceHost === undefined) {
+          delete process.env.SPACE_HOST;
+        } else {
+          process.env.SPACE_HOST = prevSpaceHost;
+        }
+      }
+    });
   });
 });

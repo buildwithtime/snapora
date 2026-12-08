@@ -63,7 +63,8 @@ export function sanitizeOrigin(originStr: string, isProduction: boolean = false)
 export function resolveCorsOrigin(
   nodeEnv: string,
   corsOriginEnv?: string,
-  previewOriginsEnv?: string
+  previewOriginsEnv?: string,
+  spaceHostEnv?: string
 ): string[] | boolean {
   const isProd = nodeEnv === 'production';
 
@@ -75,6 +76,11 @@ export function resolveCorsOrigin(
       .filter((origin): origin is string => origin !== null);
   };
 
+  const rawSpaceHost = spaceHostEnv?.trim();
+  const spaceOrigin = rawSpaceHost
+    ? sanitizeOrigin(rawSpaceHost.includes('://') ? rawSpaceHost : `https://${rawSpaceHost}`, isProd)
+    : null;
+
   if (corsOriginEnv) {
     const rawTrimmed = corsOriginEnv.trim();
     if (!isProd && rawTrimmed === '*') {
@@ -82,17 +88,19 @@ export function resolveCorsOrigin(
     }
     const origins = parseOrigins(corsOriginEnv);
     const previewOrigins = parseOrigins(previewOriginsEnv);
-    const combined = Array.from(new Set([...origins, ...previewOrigins]));
+    const combined = Array.from(
+      new Set([...origins, ...previewOrigins, ...(spaceOrigin ? [spaceOrigin] : [])])
+    );
     if (combined.length > 0) {
       return combined;
     }
     // If all configured origins were invalid or rejected wildcards in production,
     // fallback safely to canonical production origin.
-    return isProd ? [DEFAULT_PRODUCTION_ORIGIN] : true;
+    return Array.from(new Set([DEFAULT_PRODUCTION_ORIGIN, ...(spaceOrigin ? [spaceOrigin] : [])]));
   }
 
   if (isProd) {
-    const prodOrigins = [DEFAULT_PRODUCTION_ORIGIN];
+    const prodOrigins = [DEFAULT_PRODUCTION_ORIGIN, ...(spaceOrigin ? [spaceOrigin] : [])];
     const previewOrigins = parseOrigins(previewOriginsEnv);
     return Array.from(new Set([...prodOrigins, ...previewOrigins]));
   }
@@ -114,7 +122,8 @@ export const config: AppConfig = {
   corsOrigin: resolveCorsOrigin(
     process.env.NODE_ENV || 'development',
     process.env.CORS_ORIGIN,
-    process.env.CORS_PREVIEW_ORIGINS
+    process.env.CORS_PREVIEW_ORIGINS,
+    process.env.SPACE_HOST
   ),
   defaultProvider: (process.env.DEFAULT_PROVIDER as 'mock' | 'oembed' | 'public' | 'authorized' | 'direct') || 'public',
   instagramAppId: process.env.INSTAGRAM_APP_ID?.trim() || undefined,

@@ -160,6 +160,14 @@ describe('CORS Origin Resolution Suite', () => {
       'https://preview.example.com'
     ]);
   });
+
+  it('automatically appends Hugging Face SPACE_HOST HTTPS origin in production', () => {
+    const origins = resolveCorsOrigin('production', undefined, undefined, 'user-snapora.hf.space');
+    expect(origins).toEqual([
+      DEFAULT_PRODUCTION_ORIGIN,
+      'https://user-snapora.hf.space'
+    ]);
+  });
 });
 
 describe('Origin Sanitization Unit Suite', () => {

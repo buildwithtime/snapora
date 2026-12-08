@@ -72,7 +72,15 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   // Security Headers (defense-in-depth without external dependencies)
   app.addHook('onSend', async (request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('X-Frame-Options', 'SAMEORIGIN');
+    if (process.env.SPACE_HOST?.trim()) {
+      // Allow Hugging Face Spaces wrapper iframe while still preventing arbitrary third-party framing
+      reply.header(
+        'Content-Security-Policy',
+        "frame-ancestors 'self' https://huggingface.co https://*.hf.space"
+      );
+    } else {
+      reply.header('X-Frame-Options', 'SAMEORIGIN');
+    }
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
