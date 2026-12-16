@@ -45,3 +45,7 @@ scratch/
 # Local-only research and verification scripts
 local-reference/
 scratch/
+
+# Python caches
+__pycache__/
+*.py[cod]
